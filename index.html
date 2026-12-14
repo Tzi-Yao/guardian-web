@@ -2,967 +2,740 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Project Guardian &bull; IoT Security Hub</title>
-  
-  <!-- MQTT.js library for WebSockets communication -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Guardian - Sensor &amp; Security Monitor</title>
+
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-  <!-- Chart.js for Apple Health/Stocks-style real-time sensor graphs -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <style>
     :root {
-      --bg: #000000;
-      --card-bg: rgba(28, 28, 30, 0.72);
-      --card-subtle: rgba(44, 44, 46, 0.45);
-      --card-border: rgba(255, 255, 255, 0.1);
-      --card-hover-border: rgba(255, 255, 255, 0.2);
-      --text-main: #f5f5f7;
-      --text-secondary: #86868b;
-      --apple-blue: #0a84ff;
-      --apple-blue-grad: linear-gradient(180deg, #0a84ff 0%, #0071e3 100%);
-      --apple-green: #30d158;
-      --apple-red: #ff453a;
-      --apple-orange: #ff9f0a;
-      --apple-purple: #bf5af2;
-      --card-radius: 20px;
-      --pill-radius: 980px;
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-alt: #1c222b;
+      --border: #30363d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --ok: #3fb950;
+      --ok-bg: rgba(63, 185, 80, 0.14);
+      --warn: #d29922;
+      --warn-bg: rgba(210, 153, 34, 0.14);
+      --danger: #f85149;
+      --danger-bg: rgba(248, 81, 73, 0.16);
+      --info: #58a6ff;
+      --info-bg: rgba(88, 166, 255, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
     }
 
     body {
-      background-color: var(--bg);
-      background-image: 
-        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(10, 132, 255, 0.13), transparent 70%),
-        radial-gradient(ellipse 60% 40% at 50% 115%, rgba(48, 209, 88, 0.08), transparent 70%);
-      background-attachment: fixed;
-      color: var(--text-main);
-      padding: 2rem 1.25rem 3.5rem;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.45;
+      padding: 20px 16px 40px;
     }
 
     .container {
-      width: 100%;
-      max-width: 900px;
+      max-width: 1040px;
+      margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
+      gap: 16px;
     }
 
-    /* Top Navigation Bar */
+    /* Header */
     header {
-      background: rgba(28, 28, 30, 0.6);
-      border: 1px solid var(--card-border);
-      backdrop-filter: blur(30px) saturate(190%);
-      -webkit-backdrop-filter: blur(30px) saturate(190%);
-      border-radius: var(--card-radius);
-      padding: 1.1rem 1.4rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 18px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 1rem;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      gap: 12px;
     }
 
-    .header-titles {
-      display: flex;
-      flex-direction: column;
-      gap: 0.15rem;
-    }
-
-    .header-titles h1 {
-      font-size: 1.35rem;
+    .brand h1 {
+      font-size: 1.15rem;
       font-weight: 700;
-      letter-spacing: -0.025em;
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      gap: 0.55rem;
+      color: var(--text);
     }
 
-    .header-titles h1 .shield-icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 28px;
-      height: 28px;
-      background: var(--apple-blue-grad);
-      border-radius: 9px;
-      font-size: 1rem;
-      box-shadow: 0 2px 10px rgba(10, 132, 255, 0.4);
-    }
-
-    .header-titles p {
+    .brand p {
       font-size: 0.8rem;
-      color: var(--text-secondary);
-      font-weight: 400;
-      letter-spacing: -0.01em;
+      color: var(--text-muted);
+      margin-top: 2px;
     }
 
-    .header-right {
+    .header-actions {
       display: flex;
       align-items: center;
-      gap: 0.75rem;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
-    .cloud-pill {
+    .conn-status {
       display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
-      padding: 0.4rem 0.85rem;
-      border-radius: var(--pill-radius);
-      font-size: 0.78rem;
-      font-weight: 500;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(255, 255, 255, 0.05);
-      backdrop-filter: blur(20px);
-      color: #d1d1d6;
+      gap: 7px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-muted);
     }
 
-    .cloud-dot {
-      width: 7px;
-      height: 7px;
+    .conn-dot {
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: var(--apple-orange);
-      box-shadow: 0 0 6px var(--apple-orange);
-      transition: all 0.3s ease;
+      background: var(--warn);
     }
-    .cloud-dot.connected { background: var(--apple-green); box-shadow: 0 0 8px var(--apple-green); }
-    .cloud-dot.disconnected { background: var(--apple-red); box-shadow: 0 0 8px var(--apple-red); }
+    .conn-dot.connected { background: var(--ok); }
+    .conn-dot.disconnected { background: var(--danger); }
 
-    /* Security Hero Card */
-    .hero-banner {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      backdrop-filter: blur(35px) saturate(190%);
-      -webkit-backdrop-filter: blur(35px) saturate(190%);
-      border-radius: 26px;
-      padding: 1.6rem 1.8rem;
+    /* Buttons */
+    button {
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s;
+    }
+
+    button:hover {
+      background: #232a35;
+      border-color: #48525e;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+
+    .btn-warn {
+      background: var(--warn-bg);
+      border-color: rgba(210, 153, 34, 0.45);
+      color: #f0b429;
+    }
+    .btn-warn:hover {
+      background: rgba(210, 153, 34, 0.25);
+    }
+
+    .btn-danger {
+      background: #da3633;
+      border-color: #f85149;
+      color: #ffffff;
+    }
+    .btn-danger:hover {
+      background: #b62324;
+    }
+
+    /* Status & Controls Banner */
+    .status-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--ok);
+      border-radius: 6px;
+      padding: 16px 18px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 1.5rem;
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
-      transition: all 0.3s ease;
-      position: relative;
-      overflow: hidden;
+      gap: 14px;
     }
 
-    .hero-banner::before {
-      content: "";
-      position: absolute;
-      top: 0; left: 0; right: 0; height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+    .status-panel.disarmed { border-left-color: var(--ok); }
+    .status-panel.armed { border-left-color: var(--warn); }
+    .status-panel.alarm {
+      border-color: rgba(248, 81, 73, 0.55);
+      border-left: 6px solid var(--danger);
+      background: rgba(248, 81, 73, 0.12);
     }
 
-    .hero-banner.disarmed {
-      border-color: rgba(48, 209, 88, 0.35);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4), 0 0 35px rgba(48, 209, 88, 0.12);
-    }
-    .hero-banner.armed {
-      border-color: rgba(255, 159, 10, 0.35);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4), 0 0 35px rgba(255, 159, 10, 0.14);
-    }
-    .hero-banner.alarm {
-      border-color: rgba(255, 69, 58, 0.6);
-      background: rgba(255, 69, 58, 0.12);
-      box-shadow: 0 12px 40px rgba(255, 69, 58, 0.35);
-      animation: alertPulse 1.4s infinite alternate ease-in-out;
-    }
-    @keyframes alertPulse {
-      0% { box-shadow: 0 0 15px rgba(255, 69, 58, 0.25); }
-      100% { box-shadow: 0 0 40px rgba(255, 69, 58, 0.65); }
-    }
-
-    .status-left-group {
-      display: flex;
-      align-items: center;
-      gap: 1.25rem;
-    }
-
-    .status-icon-bubble {
-      width: 58px;
-      height: 58px;
-      border-radius: 19px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.7rem;
-      backdrop-filter: blur(10px);
-      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2);
-    }
-
-    .status-info h2 {
+    .status-left .kicker {
       font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      font-weight: 600;
-      color: var(--text-secondary);
-      margin-bottom: 0.2rem;
-    }
-
-    .status-info .state-text {
-      font-size: 2.2rem;
       font-weight: 700;
-      letter-spacing: -0.035em;
-      line-height: 1.05;
-      font-feature-settings: "tnum";
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
     }
 
-    .status-info small {
+    .status-left .state-text {
+      font-size: 1.75rem;
+      font-weight: 800;
+      line-height: 1.15;
+      margin-top: 2px;
+      color: var(--ok);
+    }
+
+    .status-left small {
       display: block;
-      font-size: 0.85rem;
-      margin-top: 0.3rem;
-      letter-spacing: -0.01em;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 3px;
     }
 
-    /* Apple-Style Action Buttons */
+    .status-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
     .btn-group {
       display: flex;
-      gap: 0.75rem;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
-    .btn-group button {
-      padding: 0.85rem 1.35rem;
-      border: 1px solid transparent;
-      border-radius: var(--pill-radius);
-      font-weight: 600;
-      font-size: 0.9rem;
-      letter-spacing: -0.01em;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .btn-group button:active {
-      transform: scale(0.96);
-    }
-
-    .btn-arm {
-      background: var(--apple-blue-grad);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      box-shadow: 0 4px 18px rgba(10, 132, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
-    }
-    .btn-arm:hover {
-      box-shadow: 0 6px 24px rgba(10, 132, 255, 0.45);
-    }
-
-    .btn-disarm {
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--text-main);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      backdrop-filter: blur(20px);
-    }
-    .btn-disarm:hover {
-      background: rgba(255, 255, 255, 0.14);
-      border-color: rgba(255, 255, 255, 0.2);
-    }
-
-    .btn-ignore {
-      background: rgba(255, 159, 10, 0.16);
-      color: #ffb340;
-      border: 1px solid rgba(255, 159, 10, 0.35);
-      backdrop-filter: blur(20px);
-    }
-    .btn-ignore:hover {
-      background: rgba(255, 159, 10, 0.28);
-      border-color: rgba(255, 159, 10, 0.5);
-    }
-    .btn-ignore.pulse {
-      box-shadow: 0 0 16px rgba(255, 159, 10, 0.6);
-      animation: alertPulse 1.2s infinite alternate;
-    }
-
-    .btn-mute {
-      background: rgba(94, 92, 230, 0.15);
-      color: #d1d0ff;
-      border: 1px solid rgba(94, 92, 230, 0.3);
-      backdrop-filter: blur(20px);
-    }
-    .btn-mute:hover {
-      background: rgba(94, 92, 230, 0.25);
-    }
-
-    /* Section Headers */
-    .section-title {
-      font-size: 0.78rem;
+    /* Badges / Tags */
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-secondary);
-      margin-left: 0.4rem;
-      margin-bottom: 0.6rem;
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
+      letter-spacing: 0.03em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+    }
+    .tag-ok { background: var(--ok-bg); color: var(--ok); border-color: rgba(63, 185, 80, 0.35); }
+    .tag-warn { background: var(--warn-bg); color: var(--warn); border-color: rgba(210, 153, 34, 0.38); }
+    .tag-danger { background: var(--danger-bg); color: var(--danger); border-color: rgba(248, 81, 73, 0.45); }
+    .tag-info { background: var(--info-bg); color: var(--info); border-color: rgba(88, 166, 255, 0.35); }
+
+    #alarmBadge {
+      font-size: 0.88rem;
+      padding: 5px 10px;
     }
 
-    /* Telemetry Grid Sections */
-    .dashboard-grid {
+    /* Section Headings */
+    .section-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    /* Sensor Grid */
+    .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 1rem;
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+      gap: 12px;
     }
 
     .card {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      backdrop-filter: blur(30px) saturate(180%);
-      -webkit-backdrop-filter: blur(30px) saturate(180%);
-      border-radius: var(--card-radius);
-      padding: 1.35rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 0.85rem;
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
-      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      gap: 10px;
     }
 
-    .card:hover {
-      transform: translateY(-2px);
-      border-color: var(--card-hover-border);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-    }
-
-    .card-header {
+    .card-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
 
     .card-title {
-      font-size: 0.72rem;
-      font-weight: 600;
+      font-size: 0.76rem;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-secondary);
-    }
-
-    .card-icon-bubble {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.05rem;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
     }
 
     .card-value {
-      font-size: 2.1rem;
-      font-weight: 600;
-      letter-spacing: -0.03em;
-      color: #ffffff;
-      line-height: 1.1;
-      font-feature-settings: "tnum";
+      font-family: var(--mono);
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
     }
 
-    /* Apple Capsule Status Tags */
-    .tag {
-      display: inline-flex;
+    .card-footer {
+      display: flex;
       align-items: center;
-      gap: 0.35rem;
-      font-size: 0.72rem;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      padding: 3px 10px;
-      border-radius: var(--pill-radius);
-      width: fit-content;
-      text-transform: uppercase;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
     }
 
-    .tag-ok {
-      background: rgba(48, 209, 88, 0.14);
-      color: var(--apple-green);
-      border: 1px solid rgba(48, 209, 88, 0.28);
+    .card-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
     }
 
-    .tag-danger {
-      background: rgba(255, 69, 58, 0.15);
-      color: var(--apple-red);
-      border: 1px solid rgba(255, 69, 58, 0.35);
-    }
-
-    .tag-warn {
-      background: rgba(255, 159, 10, 0.15);
-      color: var(--apple-orange);
-      border: 1px solid rgba(255, 159, 10, 0.35);
-    }
-
-    .tag-info {
-      background: rgba(10, 132, 255, 0.15);
-      color: var(--apple-blue);
-      border: 1px solid rgba(10, 132, 255, 0.35);
-    }
-
-    /* ==================== APPLE HEALTH / STOCKS STYLE GRAPH CARD ==================== */
-    .chart-card {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      backdrop-filter: blur(35px) saturate(190%);
-      -webkit-backdrop-filter: blur(35px) saturate(190%);
-      border-radius: 26px;
-      padding: 1.5rem 1.6rem;
+    /* Chart Panel */
+    .chart-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px 18px;
       display: flex;
       flex-direction: column;
-      gap: 1.1rem;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-      width: 100%;
+      gap: 12px;
     }
 
-    .chart-toolbar {
+    .chart-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       flex-wrap: wrap;
-      gap: 0.75rem;
+      gap: 12px;
     }
 
-    .chart-titles h3 {
-      font-size: 1.1rem;
+    .chart-header h2 {
+      font-size: 1rem;
       font-weight: 700;
-      letter-spacing: -0.02em;
-      color: #ffffff;
+    }
+
+    .chart-header p {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .toolbar-groups {
       display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
       align-items: center;
-      gap: 0.45rem;
     }
 
-    .chart-titles p {
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-      margin-top: 0.15rem;
-    }
-
-    /* Segmented Tab Controls */
     .segmented-control {
       display: inline-flex;
-      background: rgba(255, 255, 255, 0.08);
-      padding: 3px;
-      border-radius: var(--pill-radius);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      flex-wrap: wrap;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px;
+      gap: 2px;
     }
 
     .segment-btn {
-      padding: 0.35rem 0.85rem;
-      border-radius: var(--pill-radius);
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: var(--text-secondary);
       border: none;
       background: transparent;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      -webkit-tap-highlight-color: transparent;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 3px;
+    }
+
+    .segment-btn:hover {
+      background: #252c37;
+      color: var(--text);
     }
 
     .segment-btn.active {
-      background: rgba(255, 255, 255, 0.2);
+      background: var(--primary);
       color: #ffffff;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
 
-    .chart-canvas-container {
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 10px 12px;
+    }
+
+    .stat-item span {
+      display: block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .stat-item strong {
+      font-family: var(--mono);
+      font-size: 0.96rem;
+      color: var(--text);
+    }
+
+    .chart-box {
       position: relative;
       width: 100%;
-      height: 240px;
+      height: 250px;
     }
 
-    .chart-stats-row {
+    .log-toolbar {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
       display: flex;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      align-items: center;
-      padding: 0.65rem 0.95rem;
-      background: rgba(255, 255, 255, 0.04);
-      border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-    }
-
-    .stat-pill {
-      display: flex;
-      flex-direction: column;
-      gap: 0.15rem;
-      flex: 1;
-      min-width: 80px;
-    }
-
-    .stat-pill .stat-label {
-      font-size: 0.62rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      color: var(--text-secondary);
-      text-transform: uppercase;
-    }
-
-    .stat-pill strong {
-      font-size: 1.05rem;
-      font-weight: 600;
-      color: #ffffff;
-      font-feature-settings: "tnum";
-    }
-
-    /* Settings & Channel Bar */
-    .settings-bar {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      backdrop-filter: blur(25px);
-      -webkit-backdrop-filter: blur(25px);
-      border-radius: var(--card-radius);
-      padding: 1rem 1.3rem;
-      display: flex;
-      align-items: center;
       justify-content: space-between;
+      align-items: center;
       flex-wrap: wrap;
-      gap: 0.85rem;
+      gap: 10px;
       font-size: 0.82rem;
-      color: var(--text-secondary);
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+      color: var(--text-muted);
     }
 
-    .channel-input {
-      background: rgba(0, 0, 0, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: var(--text-main);
-      padding: 0.42rem 0.8rem;
-      border-radius: 9px;
-      font-size: 0.85rem;
+    .log-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Settings & OTA Bar */
+    .settings-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .settings-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .text-input {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      padding: 5px 9px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--surface-alt);
+      color: var(--text);
       outline: none;
-      transition: border-color 0.2s;
     }
 
-    .channel-input:focus {
-      border-color: var(--apple-blue);
-      box-shadow: 0 0 10px rgba(10, 132, 255, 0.25);
+    .text-input:focus {
+      border-color: var(--primary);
+      background: #161b22;
     }
 
     footer {
       text-align: center;
       font-size: 0.78rem;
-      color: var(--text-secondary);
-      margin-top: 1rem;
-      letter-spacing: -0.01em;
+      color: var(--text-muted);
+      margin-top: 4px;
     }
 
-    /* ==================== PASSCODE MODAL ==================== */
+    /* Modal */
     .modal-backdrop {
       position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0, 0, 0, 0.68);
-      backdrop-filter: blur(40px) saturate(200%);
-      -webkit-backdrop-filter: blur(40px) saturate(200%);
+      inset: 0;
+      background: rgba(1, 4, 9, 0.72);
       display: flex;
       align-items: center;
       justify-content: center;
+      padding: 16px;
       z-index: 9999;
-      padding: 1rem;
-      animation: fadeIn 0.25s ease-out;
     }
-    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
     .modal-box {
-      background: rgba(30, 30, 32, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      box-shadow: 0 35px 80px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.2);
-      border-radius: 36px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
       width: 100%;
-      max-width: 320px;
-      padding: 2rem 1.6rem 1.8rem;
+      max-width: 340px;
+      padding: 20px;
       text-align: center;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 1.1rem;
-      animation: scaleUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    @keyframes scaleUp { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-    .modal-box.shake { animation: shakeAnim 0.42s ease-in-out; }
-    @keyframes shakeAnim {
-      0%, 100% { transform: translateX(0); }
-      20%, 60% { transform: translateX(-10px); }
-      40%, 80% { transform: translateX(10px); }
+      gap: 14px;
     }
 
-    .modal-header .modal-icon-bubble {
-      width: 48px;
-      height: 48px;
-      margin: 0 auto 0.6rem;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.4rem;
+    .modal-box.shake { animation: shakeAnim 0.35s ease-in-out; }
+    @keyframes shakeAnim {
+      0%, 100% { transform: translateX(0); }
+      25%, 75% { transform: translateX(-8px); }
+      50% { transform: translateX(8px); }
     }
 
     .modal-header h3 {
-      font-size: 1.25rem;
-      color: #ffffff;
-      font-weight: 600;
-      letter-spacing: -0.02em;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--text);
     }
 
     .modal-header p {
       font-size: 0.82rem;
-      color: var(--text-secondary);
-      margin-top: 0.2rem;
+      color: var(--text-muted);
+      margin-top: 3px;
     }
 
     .pin-dots-row {
       display: flex;
       justify-content: center;
+      gap: 12px;
+      height: 18px;
       align-items: center;
-      gap: 14px;
-      height: 24px;
-      margin: 0.2rem 0;
     }
 
     .pin-dot {
-      width: 13px;
-      height: 13px;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
-      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      border: 2px solid #484f58;
       background: transparent;
-      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .pin-dot.filled {
-      background: #ffffff;
-      border-color: #ffffff;
-      box-shadow: 0 0 10px rgba(255, 255, 255, 0.7);
-      transform: scale(1.1);
+      background: var(--primary);
+      border-color: var(--primary);
     }
 
     .pin-input-hidden {
       position: absolute;
       opacity: 0;
       pointer-events: none;
-      height: 0; width: 0;
+      width: 0;
+      height: 0;
     }
 
     .pin-error {
-      color: var(--apple-red);
-      font-size: 0.82rem;
-      font-weight: 500;
-      background: rgba(255, 69, 58, 0.12);
-      border: 1px solid rgba(255, 69, 58, 0.25);
-      padding: 0.35rem 0.8rem;
-      border-radius: var(--pill-radius);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--danger);
+      background: var(--danger-bg);
+      border: 1px solid rgba(248, 81, 73, 0.45);
+      border-radius: 4px;
+      padding: 5px 8px;
     }
 
     .keypad-grid {
       display: grid;
-      grid-template-columns: repeat(3, 68px);
-      justify-content: center;
-      gap: 12px 16px;
-      width: 100%;
-      margin: 0.3rem 0;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
     }
 
     .key-btn {
-      width: 68px !important;
-      height: 68px !important;
-      min-width: 0 !important;
-      border-radius: 50% !important;
-      background: rgba(255, 255, 255, 0.08) !important;
-      border: 1px solid rgba(255, 255, 255, 0.08) !important;
-      color: #ffffff !important;
-      display: flex !important;
-      flex-direction: column !important;
-      align-items: center !important;
-      justify-content: center !important;
-      cursor: pointer;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-      transition: all 0.12s ease;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      padding: 10px 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
     }
 
+    .key-btn:hover { background: #252c37; }
+
     .key-btn .key-num {
-      font-size: 1.65rem;
-      font-weight: 400;
-      line-height: 1;
+      font-family: var(--mono);
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.1;
     }
 
     .key-btn .key-sub {
-      font-size: 0.58rem;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      color: rgba(255, 255, 255, 0.5);
-      margin-top: 2px;
-      text-transform: uppercase;
-    }
-
-    .key-btn:hover {
-      background: rgba(255, 255, 255, 0.15) !important;
-    }
-
-    .key-btn:active {
-      background: rgba(255, 255, 255, 0.32) !important;
-      transform: scale(0.92);
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
     }
 
     .key-btn.key-action {
-      background: transparent !important;
-      border: none !important;
-      box-shadow: none !important;
+      background: var(--surface);
     }
 
     .key-btn.key-action .key-num {
-      font-size: 0.95rem;
-      font-weight: 500;
-      color: rgba(255, 255, 255, 0.8);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
     }
 
     .modal-btn-row {
       display: flex;
-      gap: 0.75rem;
-      width: 100%;
-      margin-top: 0.3rem;
+      gap: 8px;
     }
 
     .modal-btn-row button {
-      min-width: 0 !important;
       flex: 1;
-      height: 46px;
-      border-radius: var(--pill-radius);
-      font-size: 0.92rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.2s ease;
-    }
-
-    .btn-cancel {
-      background: rgba(255, 255, 255, 0.08);
-      color: rgba(255, 255, 255, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-    }
-
-    .btn-submit-disarm {
-      background: linear-gradient(180deg, #ff453a 0%, #d70015 100%);
-      color: white;
-      border: none;
-      box-shadow: 0 4px 18px rgba(255, 69, 58, 0.38);
+      padding: 9px 12px;
     }
 
     .pin-footer-tools {
       font-size: 0.78rem;
-      color: var(--text-secondary);
-      display: flex;
-      justify-content: center;
-      gap: 0.6rem;
-      align-items: center;
+      color: var(--text-muted);
     }
 
     .pin-footer-tools a {
-      color: var(--apple-blue);
+      color: var(--primary);
       text-decoration: none;
-      font-weight: 500;
-      cursor: pointer;
+      font-weight: 600;
     }
-    .pin-footer-tools a:hover {
-      text-decoration: underline;
-    }
+    .pin-footer-tools a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
 
 <div class="container">
-  <!-- Top Navigation Bar -->
   <header>
-    <div class="header-titles">
-      <h1>
-        <span class="shield-icon">&#128737;&#65039;</span>
-        PROJECT GUARDIAN
-      </h1>
-      <p>ESP32-S3 IoT Security &bull; TinyML &amp; Anomaly Intelligence</p>
+    <div class="brand">
+      <h1>Project Guardian &mdash; Security &amp; Sensor Monitor</h1>
+      <p>ESP32-S3 Dual-Core Hub &bull; MQTT Telemetry Dashboard</p>
     </div>
-    <div class="header-right" style="display:flex; align-items:center; gap:0.6rem;">
-      <div class="cloud-pill">
-        <div id="cloudDot" class="cloud-dot"></div>
-        <span id="cloudStatus">Connecting to Cloud...</span>
+    <div class="header-actions">
+      <div class="conn-status">
+        <span id="cloudDot" class="conn-dot"></span>
+        <span id="cloudStatus">Connecting to Broker...</span>
       </div>
-      <button onclick="openOtaModal()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.18); color:#f5f5f7; padding:0.5rem 0.9rem; border-radius:980px; font-weight:600; font-size:0.8rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; transition:all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.16)'" onmouseout="this.style.background='rgba(255,255,255,0.08)'">
-        <span>⚡</span> Firmware OTA
-      </button>
+      <button type="button" onclick="openOtaModal()">Firmware OTA</button>
     </div>
   </header>
 
-  <!-- Security Hero Banner with Integrated Quick Controls -->
-  <div id="statusBanner" class="hero-banner disarmed">
-    <div class="status-left-group">
-      <div id="statusIconBubble" class="status-icon-bubble">&#128737;&#65039;</div>
-      <div class="status-info">
-        <h2>Security State</h2>
-        <div id="stateText" class="state-text" style="color: var(--apple-green);">DISARMED</div>
-        <small id="subStateText" style="color: var(--text-secondary);">Standby &bull; Monitoring Environment</small>
-      </div>
+  <section id="statusBanner" class="status-panel disarmed">
+    <div class="status-left">
+      <div class="kicker">System Status</div>
+      <div id="stateText" class="state-text">DISARMED</div>
+      <small id="subStateText">Standby &bull; Monitoring Environment</small>
     </div>
-    
-    <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
-      <div id="alarmBadge" style="display:none;" class="tag tag-danger">SIREN ACTIVE</div>
+    <div class="status-right">
+      <span id="alarmBadge" class="tag tag-danger" style="display:none;">ALARM</span>
       <div class="btn-group">
-        <button class="btn-arm" onclick="sendCommand('ARM')">&#128274; ARM</button>
-        <button class="btn-disarm" onclick="openPasscodeModal('DISARM')">&#128275; DISARM</button>
-        <button class="btn-ignore" id="btnIgnoreAlarm" onclick="openPasscodeModal('IGNORE')">&#9888;&#65039; IGNORE</button>
-        <button class="btn-mute" onclick="sendCommand('MUTE')">&#128263; MUTE</button>
+        <button type="button" class="btn-primary" onclick="sendCommand('ARM')">Arm</button>
+        <button type="button" onclick="openPasscodeModal('DISARM')">Disarm</button>
+        <button type="button" id="btnIgnoreAlarm" class="btn-warn" onclick="openPasscodeModal('IGNORE')">Acknowledge</button>
+        <button type="button" onclick="sendCommand('MUTE')">Mute Buzzer</button>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- SECTION 1: PERIMETER & SECURITY -->
   <div>
-    <div class="section-title">&#128737;&#65039; PERIMETER &amp; MOTION DEFENSE</div>
-    <div class="dashboard-grid">
-      <!-- Enclosure & Perimeter Security -->
+    <div class="section-label">Environment &amp; Air Quality</div>
+    <div class="grid">
       <div class="card">
-        <div class="card-header">
-          <span class="card-title">Perimeter &amp; Tamper Defense</span>
-          <div class="card-icon-bubble">&#128737;&#65039;</div>
-        </div>
-        <div id="valPerimeter" class="card-value">SECURE</div>
-        <span id="tagPerimeter" class="tag tag-ok">NORMAL MONITORING</span>
-      </div>
-
-      <!-- Orientation & Tamper -->
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">Orientation (MPU-6050)</span>
-          <div class="card-icon-bubble">&#129517;</div>
-        </div>
-        <div id="valTilt" class="card-value" style="font-size: 1.55rem;">Pitch: 0&deg; | Roll: 0&deg;</div>
-        <span id="tagTamper" class="tag tag-ok">SECURE &amp; LEVEL</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- SECTION 2: ON-DEVICE AI INTELLIGENCE -->
-  <div>
-    <div class="section-title">&#129504; ON-DEVICE TINYML &amp; ANOMALY AI</div>
-    <div class="dashboard-grid">
-      <!-- AI #1: TinyML Motion & Bump Classifier -->
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">AI #1 &bull; Motion Classifier</span>
-          <div class="card-icon-bubble">&#129504;</div>
-        </div>
-        <div id="valAiMotion" class="card-value">STILL (99%)</div>
-        <span id="tagAiMotion" class="tag tag-info">BUMPS FILTERED: 0</span>
-      </div>
-
-      <!-- AI #2: Self-Learning Environmental Anomaly Engine -->
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">AI #2 &bull; Anomaly Probability</span>
-          <div class="card-icon-bubble">&#10024;</div>
-        </div>
-        <div id="valAiAnomaly" class="card-value">0 %</div>
-        <span id="tagAiAnomaly" class="tag tag-info">LEARNING BASELINE...</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- SECTION 3: CLIMATE & SAFETY -->
-  <div>
-    <div class="section-title">&#127777;&#65039; CLIMATE &amp; HAZARD SENSORS</div>
-    <div class="dashboard-grid">
-      <!-- Barometric Pressure Card (BME688) -->
-      <div class="card" id="cardPressure" style="border-color: rgba(90, 200, 250, 0.25);">
-        <div class="card-header">
-          <span class="card-title">Barometric Pressure</span>
-          <div class="card-icon-bubble">&#127780;&#65039;</div>
-        </div>
-        <div id="valPressure" class="card-value">-- <span style="font-size:1.1rem; color:var(--text-secondary);">hPa</span></div>
-        <div class="card-footer">
-          <span class="tag tag-ok" id="tagPressure">NORMAL</span>
-          <small id="valFusionBadge" style="color:#5ac8fa;">DHT22 Standalone (BME688 Pending)</small>
-        </div>
-      </div>
-
-      <!-- Air Quality & VOC Gas Scanner Card (BME688) -->
-      <div class="card" id="cardGas" style="border-color: rgba(255, 159, 10, 0.25);">
-        <div class="card-header">
-          <span class="card-title">Air Quality (IAQ) &amp; VOC Gas</span>
-          <div class="card-icon-bubble">&#129514;</div>
-        </div>
-        <div id="valIaq" class="card-value">-- <span style="font-size:1.1rem; color:var(--text-secondary);">IAQ</span></div>
-        <div class="card-footer">
-          <span class="tag tag-ok" id="tagGas">CLEAN AIR</span>
-          <small id="valGasRes" style="color:var(--text-secondary);">Gas: -- k&Omega;</small>
-        </div>
-      </div>
-
-      <!-- Temperature Card -->
-      <div class="card">
-        <div class="card-header">
+        <div class="card-top">
           <span class="card-title">Temperature</span>
-          <div class="card-icon-bubble">&#127777;&#65039;</div>
+          <span id="tagTemp" class="tag tag-ok">NORMAL</span>
         </div>
         <div id="valTemp" class="card-value">-- &deg;C</div>
-        <span id="tagTemp" class="tag tag-ok">NORMAL</span>
+        <div class="card-sub">DHT22 + BME688 Sensor Fusion</div>
       </div>
 
-      <!-- Humidity Card -->
       <div class="card">
-        <div class="card-header">
+        <div class="card-top">
           <span class="card-title">Humidity</span>
-          <div class="card-icon-bubble">&#128167;</div>
+          <span id="tagHum" class="tag tag-ok">NORMAL</span>
         </div>
         <div id="valHum" class="card-value">-- %</div>
-        <span id="tagHum" class="tag tag-ok">NORMAL</span>
+        <div class="card-sub">Relative Ambient Humidity</div>
       </div>
 
-      <!-- Flame Detection Card -->
       <div class="card">
-        <div class="card-header">
-          <span class="card-title">Flame Sensor</span>
-          <div class="card-icon-bubble">&#128293;</div>
+        <div class="card-top">
+          <span class="card-title">Barometric Pressure</span>
+          <span class="tag tag-ok" id="tagPressure">NORMAL</span>
         </div>
-        <div id="valFlame" class="card-value">--</div>
-        <span id="tagFlame" class="tag tag-ok">SAFE &bull; NO FIRE</span>
+        <div id="valPressure" class="card-value">-- <span style="font-size:0.95rem; color:var(--text-muted);">hPa</span></div>
+        <div class="card-footer">
+          <small id="valFusionBadge" class="card-sub">Waiting for telemetry...</small>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Air Quality &amp; VOC Gas</span>
+          <span class="tag tag-ok" id="tagGas">CLEAN AIR</span>
+        </div>
+        <div id="valIaq" class="card-value">-- <span style="font-size:0.95rem; color:var(--text-muted);">IAQ</span></div>
+        <div class="card-footer">
+          <small id="valGasRes" class="card-sub">Gas: -- k&Omega;</small>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- SECTION 4: LIVE STATISTICAL GRAPH (Apple Health/Stocks Style) -->
-  <div class="chart-card">
-    <div class="chart-toolbar">
-      <div class="chart-titles">
-        <h3>&#128200; Sensor Analytics &amp; Trends</h3>
-        <p id="chartStatSub">Continuous live telemetry &bull; Select timeframe and metric</p>
+  <div>
+    <div class="section-label">Security, Motion &amp; Hazard Detection</div>
+    <div class="grid">
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Orientation (MPU-6050)</span>
+          <span id="tagTamper" class="tag tag-ok">LEVEL</span>
+        </div>
+        <div id="valTilt" class="card-value" style="font-size:1.15rem;">Pitch: 0&deg; | Roll: 0&deg;</div>
+        <div class="card-sub">50 Hz Accelerometer &amp; Gyro</div>
       </div>
 
-      <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;">
-        <!-- Timeframe Switcher (Apple Stocks style) -->
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Motion Classifier</span>
+          <span id="tagAiMotion" class="tag tag-info">BUMPS FILTERED: 0</span>
+        </div>
+        <div id="valAiMotion" class="card-value" style="font-size:1.35rem;">STILL (99%)</div>
+        <div class="card-sub">Bump vs. Sustained Tamper Filter</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">Baseline Anomaly Score</span>
+          <span id="tagAiAnomaly" class="tag tag-info">LEARNING</span>
+        </div>
+        <div id="valAiAnomaly" class="card-value">0 %</div>
+        <div class="card-sub">EWMA Temperature/Humidity Drift</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top">
+          <span class="card-title">IR Flame Sensor</span>
+          <span id="tagFlame" class="tag tag-ok">SAFE</span>
+        </div>
+        <div id="valFlame" class="card-value">--</div>
+        <div class="card-sub">ADC1 Reading (Fire if &lt; 1500)</div>
+      </div>
+    </div>
+  </div>
+
+  <section class="chart-panel">
+    <div class="chart-header">
+      <div>
+        <h2>Telemetry History</h2>
+        <p id="chartStatSub">Live sensor plot &bull; Select metric and window</p>
+      </div>
+      <div class="toolbar-groups">
         <div class="segmented-control" id="timeframeControl">
           <button type="button" class="segment-btn" onclick="switchTimeframe('1m')">1M</button>
           <button type="button" class="segment-btn active" onclick="switchTimeframe('5m')">5M</button>
@@ -970,194 +743,113 @@
           <button type="button" class="segment-btn" onclick="switchTimeframe('1h')">1H</button>
           <button type="button" class="segment-btn" onclick="switchTimeframe('all')">ALL</button>
         </div>
-
-        <!-- Metric Switcher -->
         <div class="segmented-control" id="metricControl">
-          <button type="button" class="segment-btn active" onclick="switchGraphMetric('temp')">Temperature</button>
+          <button type="button" class="segment-btn active" onclick="switchGraphMetric('temp')">Temp</button>
           <button type="button" class="segment-btn" onclick="switchGraphMetric('hum')">Humidity</button>
-          <button type="button" class="segment-btn" onclick="switchGraphMetric('anomaly')">AI Anomaly</button>
-          <button type="button" class="segment-btn" onclick="switchGraphMetric('flame')">Flame IR</button>
-          <button type="button" class="segment-btn" onclick="switchGraphMetric('rssi')">Signal (dBm)</button>
-          <button type="button" class="segment-btn" onclick="switchGraphMetric('pressure')">Pressure (hPa)</button>
-          <button type="button" class="segment-btn" onclick="switchGraphMetric('iaq')">Air Quality (IAQ)</button>
-          <button type="button" class="segment-btn" onclick="switchGraphMetric('gas')">VOC Gas (k&Omega;)</button>
+          <button type="button" class="segment-btn" onclick="switchGraphMetric('pressure')">Pressure</button>
+          <button type="button" class="segment-btn" onclick="switchGraphMetric('iaq')">IAQ</button>
+          <button type="button" class="segment-btn" onclick="switchGraphMetric('gas')">VOC Gas</button>
+          <button type="button" class="segment-btn" onclick="switchGraphMetric('flame')">Flame</button>
+          <button type="button" class="segment-btn" onclick="switchGraphMetric('anomaly')">Anomaly</button>
+          <button type="button" class="segment-btn" onclick="switchGraphMetric('rssi')">RSSI</button>
         </div>
       </div>
     </div>
 
-    <!-- Live Stats Bar (Apple Health style) -->
-    <div class="chart-stats-row">
-      <div class="stat-pill">
-        <span class="stat-label">CURRENT</span>
-        <strong id="statCurrent">--</strong>
-      </div>
-      <div class="stat-pill">
-        <span class="stat-label">MIN</span>
-        <strong id="statMin">--</strong>
-      </div>
-      <div class="stat-pill">
-        <span class="stat-label">AVG</span>
-        <strong id="statAvg">--</strong>
-      </div>
-      <div class="stat-pill">
-        <span class="stat-label">MAX</span>
-        <strong id="statMax">--</strong>
-      </div>
-      <div class="stat-pill">
-        <span class="stat-label">SAMPLES</span>
-        <strong id="statPoints">0</strong>
-      </div>
+    <div class="stats-strip">
+      <div class="stat-item"><span>Current</span><strong id="statCurrent">--</strong></div>
+      <div class="stat-item"><span>Min</span><strong id="statMin">--</strong></div>
+      <div class="stat-item"><span>Average</span><strong id="statAvg">--</strong></div>
+      <div class="stat-item"><span>Max</span><strong id="statMax">--</strong></div>
+      <div class="stat-item"><span>Samples</span><strong id="statPoints">0</strong></div>
     </div>
 
-    <!-- Chart Canvas -->
-    <div class="chart-canvas-container">
+    <div class="chart-box">
       <canvas id="telemetryChart"></canvas>
     </div>
 
-    <!-- Option 10 & 11: 1-Click CSV Data Logger & Telegram Analytics Digest Toolbar -->
-    <div style="margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between;">
-      <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem; color: var(--text-secondary);">
-        <span>&#128190; <strong>Black-Box CSV Logger:</strong> Recording live telemetry for project reports</span>
-        <span id="csvRowBadge" style="background: rgba(48, 209, 88, 0.15); color: #30d158; border: 1px solid rgba(48, 209, 88, 0.35); padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 0.75rem;">0 rows</span>
+    <div class="log-toolbar">
+      <div>
+        <strong>Session Data Log:</strong>
+        <span id="csvRowBadge" class="tag tag-ok" style="margin-left:6px;">0 rows</span>
       </div>
-      <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
-        <button type="button" onclick="exportTelemetryCSV()" style="background: linear-gradient(180deg, #30d158 0%, #248a3d 100%); color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 980px; font-weight: 600; font-size: 0.8rem; cursor: pointer; box-shadow: 0 3px 12px rgba(48, 209, 88, 0.3);">
-          &#128229; Download CSV Report
-        </button>
-        <button type="button" onclick="triggerTelegramDigest()" style="background: linear-gradient(180deg, #0a84ff 0%, #0071e3 100%); color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 980px; font-weight: 600; font-size: 0.8rem; cursor: pointer; box-shadow: 0 3px 12px rgba(10, 132, 255, 0.3);">
-          &#128202; Send Telegram Digest (/report)
-        </button>
-        <button type="button" onclick="clearTelemetryCSV()" style="background: rgba(255, 255, 255, 0.08); color: var(--text-secondary); border: 1px solid rgba(255, 255, 255, 0.14); padding: 0.5rem 0.85rem; border-radius: 980px; font-weight: 600; font-size: 0.78rem; cursor: pointer;">
-          Clear Log
-        </button>
+      <div class="log-actions">
+        <button type="button" class="btn-primary" onclick="exportTelemetryCSV()">Export CSV</button>
+        <button type="button" onclick="triggerTelegramDigest()">Send Telegram Summary</button>
+        <button type="button" onclick="clearTelemetryCSV()">Clear</button>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- OTA Firmware Update Card -->
-  <div class="card" style="margin-bottom: 1.5rem; border: 1px solid rgba(10, 132, 255, 0.25); background: linear-gradient(180deg, rgba(28,28,30,0.8) 0%, rgba(10,132,255,0.05) 100%);">
-    <div class="card-header">
-      <div style="display:flex; align-items:center; gap:0.6rem;">
-        <span style="font-size:1.3rem;">⚡</span>
-        <div>
-          <div style="font-weight:700; color:#fff; font-size:1rem; letter-spacing:-0.01em;">Over-The-Air (OTA) Firmware Flashing</div>
-          <small style="color:var(--text-secondary);">Wirelessly upgrade your ESP32-S3 without physical USB cables</small>
-        </div>
-      </div>
-      <span class="tag tag-safe" style="border-color:rgba(10,132,255,0.4); color:var(--apple-blue); background:rgba(10,132,255,0.12);">OTA READY</span>
-    </div>
-
-    <div style="margin-top:1rem; display:flex; flex-wrap:wrap; gap:1rem; align-items:center; justify-content:space-between;">
-      <div style="flex:1; min-width:260px;">
-        <div style="font-size:0.85rem; color:#d1d1d6; line-height:1.45;">
-          Compile in PlatformIO to get <code style="background:rgba(255,255,255,0.1); padding:2px 6px; border-radius:4px; color:#5ac8fa;">firmware.bin</code>. Launch the local web OTA uploader directly on your board:
-        </div>
-        <div style="margin-top:0.6rem; display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
-          <input type="text" id="otaIpInput" value="192.168.68.102" placeholder="ESP32 Local IP" style="background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.15); color:#fff; padding:0.45rem 0.8rem; border-radius:10px; font-family:monospace; font-size:0.85rem; width:150px;">
-          <button onclick="launchOtaPortal()" style="background:linear-gradient(180deg, #0a84ff 0%, #0071e3 100%); color:#fff; border:none; padding:0.5rem 1.1rem; border-radius:980px; font-weight:600; font-size:0.82rem; cursor:pointer; box-shadow:0 3px 10px rgba(10,132,255,0.35);">
-            🚀 Open Local OTA Uploader
-          </button>
-        </div>
-      </div>
-      <div style="background:rgba(0,0,0,0.3); border:1px dashed rgba(255,255,255,0.15); border-radius:14px; padding:0.9rem 1.2rem; text-align:center; min-width:220px;">
-        <div style="font-size:0.75rem; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.04em; font-weight:600;">Latest Build Location</div>
-        <div style="font-family:monospace; font-size:0.75rem; color:#5ac8fa; margin-top:4px;">.pio/build/.../firmware.bin</div>
-        <div style="font-size:0.75rem; color:#30d158; margin-top:4px;">✔ Port COM15 Freed for OTA</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Settings / Device Channel Bar -->
   <div class="settings-bar">
-    <div>
-      <strong style="color:#ffffff;">Device ID Channel:</strong>
-      <input type="text" id="deviceIdInput" class="channel-input" value="guardian_hub_01" onchange="updateChannel()">
+    <div class="settings-group">
+      <strong>Device Channel:</strong>
+      <input type="text" id="deviceIdInput" class="text-input" value="guardian_hub_01" onchange="updateChannel()">
     </div>
-    <div id="lastSeen">Last seen: Waiting for ESP32...</div>
+    <div class="settings-group">
+      <span>Local OTA IP:</span>
+      <input type="text" id="otaIpInput" class="text-input" value="10.10.12.77" style="width:130px;">
+      <button type="button" onclick="launchOtaPortal()">Open /update</button>
+    </div>
+    <div id="lastSeen">Last update: Waiting for ESP32...</div>
   </div>
 
-  <footer>
-    Project Guardian &bull; ESP32-S3 IoT Cloud Dashboard
-  </footer>
+  <footer>Project Guardian &bull; ESP32-S3 Environmental &amp; Security Hub</footer>
 </div>
 
-<!-- ==================== PASSCODE DISARM MODAL ==================== -->
+<!-- Passcode Modal -->
 <div id="disarmModal" class="modal-backdrop" style="display:none;" onclick="handleBackdropClick(event)">
   <div class="modal-box">
     <div class="modal-header">
-      <div class="modal-icon-bubble" id="modalIconBubble">&#128274;</div>
       <h3 id="modalTitle">Enter Passcode</h3>
       <p id="modalDesc">Enter security PIN to disarm alarm.</p>
     </div>
 
-    <!-- Dynamic Passcode Dots -->
     <div class="pin-dots-row" id="pinDotsRow"></div>
-
     <input type="password" id="pinInput" class="pin-input-hidden" maxlength="8" readonly />
-    <div id="pinErrorMsg" class="pin-error" style="display:none;">&#9888; Incorrect Passcode</div>
+    <div id="pinErrorMsg" class="pin-error" style="display:none;">Incorrect Passcode</div>
 
-    <!-- Circular Dial Keypad -->
     <div class="keypad-grid">
-      <button type="button" class="key-btn" onclick="pressPin('1')">
-        <span class="key-num">1</span>
-        <span class="key-sub">&nbsp;</span>
-      </button>
-      <button type="button" class="key-btn" onclick="pressPin('2')">
-        <span class="key-num">2</span>
-        <span class="key-sub">ABC</span>
-      </button>
-      <button type="button" class="key-btn" onclick="pressPin('3')">
-        <span class="key-num">3</span>
-        <span class="key-sub">DEF</span>
-      </button>
-
-      <button type="button" class="key-btn" onclick="pressPin('4')">
-        <span class="key-num">4</span>
-        <span class="key-sub">GHI</span>
-      </button>
-      <button type="button" class="key-btn" onclick="pressPin('5')">
-        <span class="key-num">5</span>
-        <span class="key-sub">JKL</span>
-      </button>
-      <button type="button" class="key-btn" onclick="pressPin('6')">
-        <span class="key-num">6</span>
-        <span class="key-sub">MNO</span>
-      </button>
-
-      <button type="button" class="key-btn" onclick="pressPin('7')">
-        <span class="key-num">7</span>
-        <span class="key-sub">PQRS</span>
-      </button>
-      <button type="button" class="key-btn" onclick="pressPin('8')">
-        <span class="key-num">8</span>
-        <span class="key-sub">TUV</span>
-      </button>
-      <button type="button" class="key-btn" onclick="pressPin('9')">
-        <span class="key-num">9</span>
-        <span class="key-sub">WXYZ</span>
-      </button>
-
-      <button type="button" class="key-btn key-action" onclick="clearPin()">
-        <span class="key-num">Clear</span>
-      </button>
-      <button type="button" class="key-btn" onclick="pressPin('0')">
-        <span class="key-num">0</span>
-        <span class="key-sub">&nbsp;</span>
-      </button>
-      <button type="button" class="key-btn key-action" onclick="backspacePin()">
-        <span class="key-num">&#9003;</span>
-      </button>
+      <button type="button" class="key-btn" onclick="pressPin('1')"><span class="key-num">1</span><span class="key-sub">&nbsp;</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('2')"><span class="key-num">2</span><span class="key-sub">ABC</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('3')"><span class="key-num">3</span><span class="key-sub">DEF</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('4')"><span class="key-num">4</span><span class="key-sub">GHI</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('5')"><span class="key-num">5</span><span class="key-sub">JKL</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('6')"><span class="key-num">6</span><span class="key-sub">MNO</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('7')"><span class="key-num">7</span><span class="key-sub">PQRS</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('8')"><span class="key-num">8</span><span class="key-sub">TUV</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('9')"><span class="key-num">9</span><span class="key-sub">WXYZ</span></button>
+      <button type="button" class="key-btn key-action" onclick="clearPin()"><span class="key-num">Clear</span></button>
+      <button type="button" class="key-btn" onclick="pressPin('0')"><span class="key-num">0</span><span class="key-sub">&nbsp;</span></button>
+      <button type="button" class="key-btn key-action" onclick="backspacePin()"><span class="key-num">Del</span></button>
     </div>
 
     <div class="modal-btn-row">
-      <button type="button" class="btn-cancel" onclick="closeDisarmModal()">Cancel</button>
-      <button type="button" class="btn-submit-disarm" id="modalSubmitBtn" onclick="submitDisarmPin()">&#128275; Disarm</button>
+      <button type="button" onclick="closeDisarmModal()">Cancel</button>
+      <button type="button" class="btn-danger" id="modalSubmitBtn" onclick="submitDisarmPin()">Disarm</button>
     </div>
 
     <div class="pin-footer-tools">
-      <span id="pinHintText">Passcode: 4 digits (Default: <strong>1234</strong>)</span>
-      &bull;
+      <span id="pinHintText">Passcode: 4 digits (Default: <strong>1234</strong>)</span> &bull;
       <a href="javascript:void(0)" onclick="changeSecurityPin()">Change PIN</a>
+    </div>
+  </div>
+</div>
+
+<!-- OTA Modal -->
+<div id="otaModal" class="modal-backdrop" style="display:none;" onclick="if(event.target === this) closeOtaModal()">
+  <div class="modal-box" style="max-width:400px; text-align:left;">
+    <div class="modal-header">
+      <h3>Firmware Update (OTA)</h3>
+      <p>Open the ESP32-S3 local web updater on your Wi-Fi network.</p>
+    </div>
+    <div>
+      <label style="font-size:0.76rem; font-weight:700; color:var(--text-muted); display:block; margin-bottom:4px;">ESP32 Local IP Address</label>
+      <input type="text" id="modalOtaIp" class="text-input" value="10.10.12.77" style="width:100%;">
+    </div>
+    <div class="modal-btn-row">
+      <button type="button" onclick="closeOtaModal()">Cancel</button>
+      <button type="button" class="btn-primary" onclick="openOtaDirect()">Open /update</button>
     </div>
   </div>
 </div>
@@ -1169,11 +861,10 @@
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   let client = null;
 
-  // ==================== REAL-TIME TELEMETRY GRAPH ENGINE ====================
-  const MAX_STORAGE_POINTS = 3600; // Store up to 1 full hour of live 1Hz telemetry
-  let activeMetric = 'temp';       // 'temp', 'hum', 'anomaly', 'flame'
-  let activeTimeframe = '5m';      // '1m', '5m', '15m', '1h', 'all'
-  
+  const MAX_STORAGE_POINTS = 3600;
+  let activeMetric = 'temp';
+  let activeTimeframe = '5m';
+
   const timeframeLimits = {
     '1m': 60,
     '5m': 300,
@@ -1195,54 +886,14 @@
   };
 
   const metricConfigs = {
-    temp: {
-      label: 'Temperature (°C)',
-      color: '#0a84ff',
-      gradientStart: 'rgba(10, 132, 255, 0.28)',
-      unit: '°C'
-    },
-    hum: {
-      label: 'Humidity (%)',
-      color: '#30d158',
-      gradientStart: 'rgba(48, 209, 88, 0.28)',
-      unit: '%'
-    },
-    anomaly: {
-      label: 'AI Anomaly Score (%)',
-      color: '#bf5af2',
-      gradientStart: 'rgba(191, 90, 242, 0.28)',
-      unit: '%'
-    },
-    flame: {
-      label: 'Flame IR Raw (Lower = Fire Hazard)',
-      color: '#ff9f0a',
-      gradientStart: 'rgba(255, 159, 10, 0.28)',
-      unit: 'ADC'
-    },
-    rssi: {
-      label: 'Wi-Fi Signal Strength (dBm)',
-      color: '#5ac8fa',
-      gradientStart: 'rgba(90, 200, 250, 0.28)',
-      unit: 'dBm'
-    },
-    pressure: {
-      label: 'Atmospheric Pressure (hPa)',
-      color: '#64d2ff',
-      gradientStart: 'rgba(100, 210, 255, 0.28)',
-      unit: 'hPa'
-    },
-    iaq: {
-      label: 'Indoor Air Quality Index (0-500)',
-      color: '#ffd60a',
-      gradientStart: 'rgba(255, 214, 10, 0.28)',
-      unit: 'IAQ'
-    },
-    gas: {
-      label: 'MOX Gas Resistance (Lower = Smoke/VOCs)',
-      color: '#ff375f',
-      gradientStart: 'rgba(255, 55, 95, 0.28)',
-      unit: 'kΩ'
-    }
+    temp: { label: 'Temperature (C)', color: '#60a5fa', fill: 'rgba(96, 165, 250, 0.12)', unit: 'C' },
+    hum: { label: 'Humidity (%)', color: '#4ade80', fill: 'rgba(74, 222, 128, 0.12)', unit: '%' },
+    anomaly: { label: 'Env Anomaly Score (%)', color: '#a78bfa', fill: 'rgba(167, 139, 250, 0.12)', unit: '%' },
+    flame: { label: 'Flame IR ADC (Lower = Fire)', color: '#fbbf24', fill: 'rgba(251, 191, 36, 0.12)', unit: 'ADC' },
+    rssi: { label: 'Wi-Fi RSSI (dBm)', color: '#38bdf8', fill: 'rgba(56, 189, 248, 0.12)', unit: 'dBm' },
+    pressure: { label: 'Atmospheric Pressure (hPa)', color: '#2dd4bf', fill: 'rgba(45, 212, 191, 0.12)', unit: 'hPa' },
+    iaq: { label: 'Indoor Air Quality (IAQ)', color: '#facc15', fill: 'rgba(250, 204, 21, 0.12)', unit: 'IAQ' },
+    gas: { label: 'VOC Gas Resistance (kOhm)', color: '#f87171', fill: 'rgba(248, 113, 113, 0.12)', unit: 'kOhm' }
   };
 
   let chartInstance = null;
@@ -1250,10 +901,6 @@
   function initChart() {
     const ctx = document.getElementById('telemetryChart').getContext('2d');
     const cfg = metricConfigs[activeMetric];
-
-    const gradient = ctx.createLinearGradient(0, 0, 0, 220);
-    gradient.addColorStop(0, cfg.gradientStart);
-    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
     chartInstance = new Chart(ctx, {
       type: 'line',
@@ -1263,97 +910,77 @@
           label: cfg.label,
           data: [],
           borderColor: cfg.color,
-          backgroundColor: gradient,
+          backgroundColor: cfg.fill,
           fill: true,
-          tension: 0.38,
-          borderWidth: 2.5,
-          pointRadius: 2,
+          tension: 0.25,
+          borderWidth: 2,
+          pointRadius: 1.5,
           pointBackgroundColor: cfg.color,
-          pointHoverRadius: 6
+          pointHoverRadius: 5
         }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 300 },
+        animation: { duration: 200 },
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: 'rgba(28, 28, 30, 0.95)',
-            titleColor: '#86868b',
-            bodyColor: '#ffffff',
-            borderColor: 'rgba(255, 255, 255, 0.15)',
+            backgroundColor: '#21262d',
+            borderColor: '#30363d',
             borderWidth: 1,
-            padding: 10,
-            cornerRadius: 12
+            titleColor: '#8b949e',
+            bodyColor: '#e6edf3',
+            padding: 8,
+            cornerRadius: 4
           }
         },
         scales: {
           x: {
-            grid: { color: 'rgba(255, 255, 255, 0.05)' },
-            ticks: {
-              color: '#86868b',
-              font: { size: 10 },
-              maxTicksLimit: 8
-            }
+            grid: { color: 'rgba(255, 255, 255, 0.06)' },
+            ticks: { color: '#8b949e', font: { size: 10 }, maxTicksLimit: 8 }
           },
           y: {
             grid: { color: 'rgba(255, 255, 255, 0.06)' },
-            ticks: { color: '#86868b', font: { size: 11 } }
+            ticks: { color: '#8b949e', font: { size: 11 } }
           }
         }
       }
     });
-
     updateChartRender();
   }
 
   function switchTimeframe(tf) {
     activeTimeframe = tf;
-    const btns = document.querySelectorAll('#timeframeControl .segment-btn');
-    btns.forEach(btn => {
+    document.querySelectorAll('#timeframeControl .segment-btn').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('onclick').includes(`'${tf}'`));
     });
-
+    const names = { '1m': 'Last 1 Minute', '5m': 'Last 5 Minutes', '15m': 'Last 15 Minutes', '1h': 'Last 1 Hour', 'all': 'All Session History' };
     const sub = document.getElementById('chartStatSub');
-    if (sub) {
-      const names = { '1m': 'Last 1 Minute', '5m': 'Last 5 Minutes', '15m': 'Last 15 Minutes', '1h': 'Last 1 Hour', 'all': 'All Session History' };
-      sub.innerText = `Showing ${names[tf]} (${metricConfigs[activeMetric].label})`;
-    }
-
+    if (sub) sub.innerText = `${names[tf]} (${metricConfigs[activeMetric].label})`;
     updateChartRender();
   }
 
   function switchGraphMetric(metric) {
     activeMetric = metric;
-    const btns = document.querySelectorAll('#metricControl .segment-btn');
-    btns.forEach(btn => {
+    document.querySelectorAll('#metricControl .segment-btn').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('onclick').includes(`'${metric}'`));
     });
-
-    const cfg = metricConfigs[activeMetric];
-    const ctx = document.getElementById('telemetryChart').getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 220);
-    gradient.addColorStop(0, cfg.gradientStart);
-    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-    chartInstance.data.datasets[0].label = cfg.label;
-    chartInstance.data.datasets[0].borderColor = cfg.color;
-    chartInstance.data.datasets[0].backgroundColor = gradient;
-    chartInstance.data.datasets[0].pointBackgroundColor = cfg.color;
-
-    const sub = document.getElementById('chartStatSub');
-    if (sub) {
-      const names = { '1m': 'Last 1 Minute', '5m': 'Last 5 Minutes', '15m': 'Last 15 Minutes', '1h': 'Last 1 Hour', 'all': 'All Session History' };
-      sub.innerText = `Showing ${names[activeTimeframe]} (${cfg.label})`;
+    if (chartInstance) {
+      const cfg = metricConfigs[activeMetric];
+      chartInstance.data.datasets[0].label = cfg.label;
+      chartInstance.data.datasets[0].borderColor = cfg.color;
+      chartInstance.data.datasets[0].backgroundColor = cfg.fill;
+      chartInstance.data.datasets[0].pointBackgroundColor = cfg.color;
     }
-
+    const names = { '1m': 'Last 1 Minute', '5m': 'Last 5 Minutes', '15m': 'Last 15 Minutes', '1h': 'Last 1 Hour', 'all': 'All Session History' };
+    const sub = document.getElementById('chartStatSub');
+    if (sub) sub.innerText = `${names[activeTimeframe]} (${metricConfigs[activeMetric].label})`;
     updateChartRender();
   }
 
   function updateChartRender() {
     if (!chartInstance) return;
-
     const limit = timeframeLimits[activeTimeframe];
     const totalPoints = historyData[activeMetric].length;
     const sliceCount = (limit === Infinity) ? totalPoints : Math.min(limit, totalPoints);
@@ -1366,13 +993,9 @@
     chartInstance.data.datasets[0].data = visibleData;
     chartInstance.update('none');
 
-    // Live Statistics (Current, Min, Avg, Max, Samples)
     if (visibleData.length > 0) {
       const cur = visibleData[visibleData.length - 1];
-      let min = visibleData[0];
-      let max = visibleData[0];
-      let sum = 0;
-
+      let min = visibleData[0], max = visibleData[0], sum = 0;
       for (let v of visibleData) {
         if (v < min) min = v;
         if (v > max) max = v;
@@ -1380,7 +1003,6 @@
       }
       const avg = sum / visibleData.length;
       const unit = metricConfigs[activeMetric].unit;
-
       document.getElementById('statCurrent').innerText = cur.toFixed(1) + (unit ? ' ' + unit : '');
       document.getElementById('statMin').innerText = min.toFixed(1) + (unit ? ' ' + unit : '');
       document.getElementById('statAvg').innerText = avg.toFixed(1) + (unit ? ' ' + unit : '');
@@ -1402,50 +1024,42 @@
       historyData.hum.shift();
       historyData.anomaly.shift();
       historyData.flame.shift();
-      if (historyData.rssi) historyData.rssi.shift();
-      if (historyData.pressure) historyData.pressure.shift();
-      if (historyData.iaq) historyData.iaq.shift();
-      if (historyData.gas) historyData.gas.shift();
+      historyData.rssi.shift();
+      historyData.pressure.shift();
+      historyData.iaq.shift();
+      historyData.gas.shift();
     }
-
     historyData.labels.push(timeLabel);
     historyData.temp.push(temp);
     historyData.hum.push(hum);
     historyData.anomaly.push(anomaly);
     historyData.flame.push(flame);
-    if (!historyData.rssi) historyData.rssi = [];
     historyData.rssi.push(rssi !== undefined ? rssi : -60);
-    if (!historyData.pressure) historyData.pressure = [];
     historyData.pressure.push((pressure && pressure > 500) ? pressure : 1013.25);
-    if (!historyData.iaq) historyData.iaq = [];
     historyData.iaq.push(iaq || 25);
-    if (!historyData.gas) historyData.gas = [];
     historyData.gas.push(gas || 50.0);
-
     updateChartRender();
   }
 
-  // ==================== MQTT CLIENT ====================
+  // MQTT Client
   function initMQTT() {
     const cloudDot = document.getElementById('cloudDot');
     const cloudStatus = document.getElementById('cloudStatus');
 
-    cloudStatus.innerText = 'Connecting to Cloud...';
-    cloudDot.className = 'cloud-dot';
+    cloudStatus.innerText = 'Connecting to Broker...';
+    cloudDot.className = 'conn-dot';
 
     const clientId = 'web_guardian_' + Math.random().toString(16).substr(2, 8);
     client = mqtt.connect(BROKER_URL, {
       clientId: clientId,
       clean: true,
       connectTimeout: 4000,
-      reconnectPeriod: 3000,
+      reconnectPeriod: 3000
     });
 
     client.on('connect', () => {
-      cloudDot.className = 'cloud-dot connected';
-      cloudStatus.innerText = 'Cloud Broker Online';
-      console.log('Connected to MQTT Cloud Broker!');
-
+      cloudDot.className = 'conn-dot connected';
+      cloudStatus.innerText = 'Broker Connected';
       client.subscribe(`${deviceId}/telemetry`);
       client.subscribe(`${deviceId}/state`);
       client.subscribe(`${deviceId}/alarm`);
@@ -1453,11 +1067,9 @@
 
     client.on('message', (topic, message) => {
       const msgStr = message.toString();
-
       if (topic.endsWith('/telemetry')) {
         try {
-          const data = JSON.parse(msgStr);
-          updateTelemetry(data);
+          updateTelemetry(JSON.parse(msgStr));
         } catch (e) {
           console.error('JSON parse error', e);
         }
@@ -1470,98 +1082,120 @@
 
     client.on('error', (err) => {
       console.error('MQTT error', err);
-      cloudDot.className = 'cloud-dot disconnected';
+      cloudDot.className = 'conn-dot disconnected';
       cloudStatus.innerText = 'Connection Error';
     });
 
     client.on('offline', () => {
-      cloudDot.className = 'cloud-dot disconnected';
-      cloudStatus.innerText = 'Cloud Offline';
+      cloudDot.className = 'conn-dot disconnected';
+      cloudStatus.innerText = 'Broker Offline';
     });
   }
 
   function sendCommand(cmd) {
     if (client && client.connected) {
       client.publish(`${deviceId}/command`, cmd);
-      console.log('Published command:', cmd);
     } else {
-      alert('Cannot send command: Website is not connected to cloud broker.');
+      alert('Not connected to MQTT broker.');
     }
   }
 
+  let lastSecurityState = 'DISARMED';
+  let activeAlarmReason = 'NORMAL';
+
+  const ALARM_REASON_MAP = {
+    FIRE: { title: 'FIRE HAZARD DETECTED', sub: 'Infrared flame sensor threshold breached' },
+    PRESSURE_SHOCKWAVE: { title: 'PRESSURE SHOCKWAVE', sub: 'Rapid barometric pressure spike detected' },
+    VOC_GAS: { title: 'VOC / GAS ALERT', sub: 'Gas resistance collapse or high IAQ detected' },
+    INTRUSION: { title: 'INTRUDER ALERT', sub: 'Security breach detected' },
+    TAMPER: { title: 'PHYSICAL TAMPER', sub: 'Accelerometer/gyro detected hub movement or tilt' },
+    ENV_ANOMALY: { title: 'ENV ANOMALY', sub: 'Sudden temperature or humidity deviation' }
+  };
+
   function updateSecurityState(state) {
+    lastSecurityState = state || 'DISARMED';
+    if (activeAlarmReason !== 'NORMAL' && activeAlarmReason !== 'CLEAR') return;
+
     const banner = document.getElementById('statusBanner');
     const stateText = document.getElementById('stateText');
     const subText = document.getElementById('subStateText');
-    const iconBubble = document.getElementById('statusIconBubble');
 
-    if (state === 'ARMED') {
-      banner.className = 'hero-banner armed';
+    if (lastSecurityState === 'ARMED') {
+      banner.className = 'status-panel armed';
       stateText.innerText = 'ARMED';
-      stateText.style.color = 'var(--apple-orange)';
-      subText.innerText = 'Perimeter & Sensors Active';
-      iconBubble.innerText = '🔒';
-    } else if (state === 'ARMING') {
-      banner.className = 'hero-banner armed';
-      stateText.innerText = 'ARMING (DELAY)';
-      stateText.style.color = 'var(--apple-orange)';
-      subText.innerText = 'Clear area within exit timer';
-      iconBubble.innerText = '⏳';
+      stateText.style.color = 'var(--warn)';
+      subText.innerText = 'Tamper & Hazard Sensors Active';
+    } else if (lastSecurityState === 'ARMING') {
+      banner.className = 'status-panel armed';
+      stateText.innerText = 'ARMING (EXIT DELAY)';
+      stateText.style.color = 'var(--warn)';
+      subText.innerText = 'Exit timer active';
     } else {
-      banner.className = 'hero-banner disarmed';
+      banner.className = 'status-panel disarmed';
       stateText.innerText = 'DISARMED';
-      stateText.style.color = 'var(--apple-green)';
-      subText.innerText = 'Standby • Monitoring Environment';
-      iconBubble.innerText = '🛡️';
+      stateText.style.color = 'var(--ok)';
+      subText.innerText = 'Standby \u2022 Monitoring Environment';
     }
   }
 
   function handleAlarmState(alarm) {
+    activeAlarmReason = alarm || 'NORMAL';
     const banner = document.getElementById('statusBanner');
     const badge = document.getElementById('alarmBadge');
-    const iconBubble = document.getElementById('statusIconBubble');
-    const btnIgnore = document.getElementById('btnIgnoreAlarm');
+    const stateText = document.getElementById('stateText');
+    const subText = document.getElementById('subStateText');
 
-    if (alarm !== 'NORMAL' && alarm !== 'CLEAR') {
-      banner.className = 'hero-banner alarm';
+    if (activeAlarmReason !== 'NORMAL' && activeAlarmReason !== 'CLEAR') {
+      const info = ALARM_REASON_MAP[activeAlarmReason] || { title: activeAlarmReason, sub: 'Active security or environmental alarm' };
+      banner.className = 'status-panel alarm';
+      stateText.innerText = info.title;
+      stateText.style.color = 'var(--danger)';
+      subText.innerText = `${info.sub} \u2022 Mode: ${lastSecurityState}`;
       badge.style.display = 'inline-block';
-      badge.innerText = `ALARM: ${alarm}!`;
-      iconBubble.innerText = '🚨';
-      if (btnIgnore) btnIgnore.classList.add('pulse');
+      badge.innerText = `ALARM: ${activeAlarmReason.replace('_', ' ')}`;
     } else {
       badge.style.display = 'none';
-      if (btnIgnore) btnIgnore.classList.remove('pulse');
+      updateSecurityState(lastSecurityState);
     }
   }
 
   function updateTelemetry(d) {
     try {
-      console.log('[MQTT] Telemetry received:', d);
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const lastSeenEl = document.getElementById('lastSeen');
       if (lastSeenEl) lastSeenEl.innerText = 'Last update: ' + nowTime;
 
-      // Clean zero-drop filter for single-wire sensors (DHT22 / telemetry glitches)
       let tempNum = (typeof d.temp === 'number') ? d.temp : (parseFloat(d.temp) || 0);
       let humNum = (typeof d.hum === 'number') ? d.hum : (parseFloat(d.hum) || 0);
+      if (tempNum <= 0.0 && historyData.temp.length > 0) tempNum = historyData.temp[historyData.temp.length - 1];
+      if (humNum <= 0.0 && historyData.hum.length > 0) humNum = historyData.hum[historyData.hum.length - 1];
 
-      // If a single packet drops to 0.0, retain previous valid chart values instead of dropping graph lines to zero
-      if (tempNum <= 0.0 && historyData.temp.length > 0) {
-        tempNum = historyData.temp[historyData.temp.length - 1];
-      }
-      if (humNum <= 0.0 && historyData.hum.length > 0) {
-        humNum = historyData.hum[historyData.hum.length - 1];
-      }
       const flameNum = (typeof d.flame === 'number') ? d.flame : (parseInt(d.flame) || 0);
+      if (d.state) lastSecurityState = d.state;
+      if (d.alarm) {
+        if (flameNum < 1500) handleAlarmState('FIRE');
+        else if (d.pressureImpulse) handleAlarmState('PRESSURE_SHOCKWAVE');
+        else if (d.gasAlert) handleAlarmState('VOC_GAS');
+        else if (d.intrusion) handleAlarmState('INTRUSION');
+        else if (d.tamper) handleAlarmState('TAMPER');
+        else if (d.envAnomaly) handleAlarmState('ENV_ANOMALY');
+      } else if (d.alarm === false && activeAlarmReason !== 'NORMAL') {
+        handleAlarmState('NORMAL');
+      }
+
       const anomalyNum = (typeof d.aiScore === 'number') ? d.aiScore : (parseInt(d.aiScore) || 0);
 
-      // Temperature & Humidity
       const valTemp = document.getElementById('valTemp');
       const tagTemp = document.getElementById('tagTemp');
       if (valTemp) valTemp.innerHTML = tempNum.toFixed(1) + ' &deg;C';
       if (tagTemp) {
-        tagTemp.innerText = (tempNum >= 38.0) ? 'HIGH TEMP' : 'NORMAL';
-        tagTemp.className = 'tag ' + (tempNum >= 38.0 ? 'tag-danger' : 'tag-ok');
+        if (tempNum >= 38.0) {
+          tagTemp.innerText = 'HIGH TEMP';
+          tagTemp.className = 'tag tag-danger';
+        } else {
+          tagTemp.innerText = (d.bmeOK && d.dhtOK) ? '2X FUSION' : 'NORMAL';
+          tagTemp.className = 'tag tag-ok';
+        }
       }
 
       const valHum = document.getElementById('valHum');
@@ -1572,116 +1206,96 @@
         tagHum.className = 'tag ' + (humNum < 20.0 ? 'tag-warn' : 'tag-ok');
       }
 
-      // Perimeter & Tamper Defense
-      const valPerimeter = document.getElementById('valPerimeter');
-      const tagPerimeter = document.getElementById('tagPerimeter');
-      if (valPerimeter && tagPerimeter) {
-        if (d.intrusionAlarm || d.tamperAlarm) {
-          valPerimeter.innerText = 'ALARM ACTIVE!';
-          tagPerimeter.innerText = d.tamperAlarm ? 'TAMPER BREACH' : 'SECURITY ALERT';
-          tagPerimeter.className = 'tag tag-danger';
-        } else {
-          valPerimeter.innerText = 'SECURE';
-          tagPerimeter.innerText = 'SYSTEM ARMED & SECURE';
-          tagPerimeter.className = 'tag tag-ok';
-        }
-      }
-
-      // Flame
       const valFlame = document.getElementById('valFlame');
       const tagFlame = document.getElementById('tagFlame');
       if (valFlame) valFlame.innerText = flameNum;
       if (tagFlame) {
-        tagFlame.innerText = flameNum < 1500 ? 'FIRE HAZARD!' : 'SAFE • NO FIRE';
+        tagFlame.innerText = flameNum < 1500 ? 'FIRE DETECTED' : 'SAFE';
         tagFlame.className = 'tag ' + (flameNum < 1500 ? 'tag-danger' : 'tag-ok');
       }
 
-      // MPU6050
       const valTilt = document.getElementById('valTilt');
       const tagTamper = document.getElementById('tagTamper');
       const angleX = (typeof d.angleX === 'number') ? d.angleX.toFixed(0) : '0';
       const angleY = (typeof d.angleY === 'number') ? d.angleY.toFixed(0) : '0';
-      if (valTilt) valTilt.innerText = `Pitch: ${angleX}° | Roll: ${angleY}°`;
+      if (valTilt) valTilt.innerText = `Pitch: ${angleX}\u00b0 | Roll: ${angleY}\u00b0`;
       if (tagTamper) {
-        tagTamper.innerText = d.tamper ? 'TAMPER ALARM!' : 'SECURE & LEVEL';
+        tagTamper.innerText = d.tamper ? 'TAMPER' : 'LEVEL';
         tagTamper.className = 'tag ' + (d.tamper ? 'tag-danger' : 'tag-ok');
       }
 
-      // AI #1: TinyML Motion Classifier
       if (d.aiMotion !== undefined) {
         const valAiMotion = document.getElementById('valAiMotion');
         const tagAiMotion = document.getElementById('tagAiMotion');
         if (valAiMotion) valAiMotion.innerText = `${d.aiMotion} (${d.aiConf || 99}%)`;
         if (tagAiMotion) {
           tagAiMotion.innerText = `BUMPS FILTERED: ${d.aiBumps || 0}`;
-          if (d.aiMotion === 'TAMPER') {
-            tagAiMotion.className = 'tag tag-danger';
-          } else if (d.aiMotion === 'BUMP') {
-            tagAiMotion.className = 'tag tag-warn';
-          } else {
-            tagAiMotion.className = 'tag tag-info';
-          }
+          tagAiMotion.className = 'tag ' + (d.aiMotion === 'TAMPER' ? 'tag-danger' : (d.aiMotion === 'BUMP' ? 'tag-warn' : 'tag-info'));
         }
       }
 
-      // AI #2: Environmental Anomaly Detector
       if (d.aiScore !== undefined) {
         const valAiAnomaly = document.getElementById('valAiAnomaly');
         const tagAiAnomaly = document.getElementById('tagAiAnomaly');
         if (valAiAnomaly) valAiAnomaly.innerText = `${anomalyNum} %`;
         if (tagAiAnomaly) {
-          const baseInfo = d.baseTemp ? ` (Base: ${Number(d.baseTemp).toFixed(1)}°C / ${Number(d.baseHum).toFixed(0)}%)` : '';
+          const baseInfo = d.baseTemp ? ` (${Number(d.baseTemp).toFixed(1)}C/${Number(d.baseHum).toFixed(0)}%)` : '';
           tagAiAnomaly.innerText = `${d.aiEnv || 'NORMAL'}${baseInfo}`;
-          if (d.envAnomaly || d.aiEnv === 'ANOMALY') {
-            tagAiAnomaly.className = 'tag tag-danger';
-          } else if (d.aiEnv === 'UNUSUAL') {
-            tagAiAnomaly.className = 'tag tag-warn';
-          } else {
-            tagAiAnomaly.className = 'tag tag-ok';
-          }
+          tagAiAnomaly.className = 'tag ' + ((d.envAnomaly || d.aiEnv === 'ANOMALY') ? 'tag-danger' : (d.aiEnv === 'UNUSUAL' ? 'tag-warn' : 'tag-ok'));
         }
       }
 
-      // Push live numbers to Chart
       const rssiNum = (typeof d.rssi === 'number') ? d.rssi : (parseInt(d.rssi) || -60);
       const pressNum = (typeof d.pressure === 'number') ? d.pressure : (parseFloat(d.pressure) || 0);
+      const deltaNum = (typeof d.pressDelta === 'number') ? d.pressDelta : (parseFloat(d.pressDelta) || 0);
+      const hzNum = (typeof d.bmeHz === 'number') ? d.bmeHz : (parseInt(d.bmeHz) || 0);
 
-      // Update Barometer Card & Fusion State
       const valPressure = document.getElementById('valPressure');
+      const tagPressure = document.getElementById('tagPressure');
       const valFusion = document.getElementById('valFusionBadge');
       if (valPressure) {
         if (pressNum > 500) {
-          valPressure.innerHTML = pressNum.toFixed(1) + ' <span style="font-size:1.1rem; color:var(--text-secondary);">hPa</span>';
+          valPressure.innerHTML = pressNum.toFixed(1) + ' <span style="font-size:0.95rem; color:var(--text-muted);">hPa</span>';
+          if (tagPressure) {
+            if (d.pressureImpulse) {
+              tagPressure.innerText = `SHOCKWAVE dP ${deltaNum.toFixed(2)} hPa`;
+              tagPressure.className = 'tag tag-danger';
+            } else {
+              tagPressure.innerText = hzNum > 0 ? `dP ${deltaNum.toFixed(2)} hPa | ${hzNum} Hz` : 'NORMAL';
+              tagPressure.className = 'tag tag-ok';
+            }
+          }
           if (valFusion) {
-            valFusion.innerHTML = d.bmeOK && d.dhtOK ? '⚡ 2x Dual Fusion (DHT22 + BME688)' : (d.bmeOK ? 'BME688 Only' : 'DHT22 Only');
+            valFusion.innerText = d.bmeOK && d.dhtOK ? '2x Dual Fusion (DHT22 + BME688)' : (d.bmeOK ? 'BME688 Active' : 'DHT22 Only');
           }
         } else {
-          valPressure.innerHTML = '-- <span style="font-size:1.1rem; color:var(--text-secondary);">hPa</span>';
-          if (valFusion) valFusion.innerText = 'DHT22 Standalone (BME688 Pending)';
+          valPressure.innerHTML = '-- <span style="font-size:0.95rem; color:var(--text-muted);">hPa</span>';
+          if (tagPressure) { tagPressure.innerText = 'STANDBY'; tagPressure.className = 'tag tag-info'; }
+          if (valFusion) valFusion.innerText = 'DHT22 Standalone (BME688 Offline)';
         }
       }
 
       const iaqNum = (typeof d.iaq === 'number') ? d.iaq : (parseFloat(d.iaq) || 0);
       const gasNum = (typeof d.gasKOhms === 'number') ? d.gasKOhms : (parseFloat(d.gasKOhms) || 0);
 
-      // Update IAQ & Gas Card
       const valIaq = document.getElementById('valIaq');
       const tagGas = document.getElementById('tagGas');
       const valGasRes = document.getElementById('valGasRes');
       if (valIaq) {
         if (d.bmeOK && iaqNum > 0) {
-          valIaq.innerHTML = Math.round(iaqNum) + ' <span style="font-size:1.1rem; color:var(--text-secondary);">IAQ</span>';
+          valIaq.innerHTML = Math.round(iaqNum) + ' <span style="font-size:0.95rem; color:var(--text-muted);">IAQ</span>';
           if (valGasRes) valGasRes.innerHTML = 'Gas: ' + gasNum.toFixed(1) + ' k&Omega;';
           if (tagGas) {
-            if (iaqNum <= 50) { tagGas.innerText = 'EXCELLENT'; tagGas.className = 'tag tag-ok'; }
+            if (d.gasAlert) { tagGas.innerText = 'VOC / GAS ALERT'; tagGas.className = 'tag tag-danger'; }
+            else if (iaqNum <= 50) { tagGas.innerText = 'EXCELLENT'; tagGas.className = 'tag tag-ok'; }
             else if (iaqNum <= 100) { tagGas.innerText = 'GOOD'; tagGas.className = 'tag tag-ok'; }
-            else if (iaqNum <= 175) { tagGas.innerText = 'FAIR / STALE'; tagGas.className = 'tag tag-warn'; }
-            else { tagGas.innerText = 'POOR / VOC SPIKE'; tagGas.className = 'tag tag-danger'; }
+            else if (iaqNum <= 175) { tagGas.innerText = 'FAIR'; tagGas.className = 'tag tag-warn'; }
+            else { tagGas.innerText = 'POOR / VOC HIGH'; tagGas.className = 'tag tag-danger'; }
           }
         } else {
-          valIaq.innerHTML = '-- <span style="font-size:1.1rem; color:var(--text-secondary);">IAQ</span>';
+          valIaq.innerHTML = '-- <span style="font-size:0.95rem; color:var(--text-muted);">IAQ</span>';
           if (valGasRes) valGasRes.innerText = 'BME688 Offline';
-          if (tagGas) { tagGas.innerText = 'STANDBY'; tagGas.className = 'tag tag-ok'; }
+          if (tagGas) { tagGas.innerText = 'STANDBY'; tagGas.className = 'tag tag-info'; }
         }
       }
 
@@ -1692,17 +1306,13 @@
     }
   }
 
-
-  // ==================== OPTION 10 & 11: CSV DATA LOGGER & TELEGRAM DIGEST ====================
+  // CSV Logger
   const csvTelemetryRows = [];
 
   function recordCSVRow(d, temp, hum, press, iaq, gas, flame, anomaly, rssi) {
-    if (csvTelemetryRows.length >= 10000) {
-      csvTelemetryRows.shift();
-    }
-    const isoNow = new Date().toISOString();
+    if (csvTelemetryRows.length >= 10000) csvTelemetryRows.shift();
     csvTelemetryRows.push({
-      timestamp: isoNow,
+      timestamp: new Date().toISOString(),
       state: d.state || 'DISARMED',
       temp: temp.toFixed(1),
       hum: hum.toFixed(1),
@@ -1721,21 +1331,19 @@
       alarm: d.alarm ? 'TRUE' : 'FALSE'
     });
     const badge = document.getElementById('csvRowBadge');
-    if (badge) {
-      badge.innerText = `${csvTelemetryRows.length} rows`;
-    }
+    if (badge) badge.innerText = `${csvTelemetryRows.length} rows`;
   }
 
   function exportTelemetryCSV() {
     if (csvTelemetryRows.length === 0) {
-      alert('No telemetry rows recorded yet! Wait a few seconds for live ESP32 data.');
+      alert('No telemetry rows recorded yet.');
       return;
     }
     const headers = [
       'Timestamp_ISO', 'System_State', 'Temperature_C', 'Humidity_Pct',
       'Pressure_hPa', 'IAQ_Index', 'VOC_Gas_kOhms', 'Flame_IR_ADC',
-      'Pitch_AngleX_Deg', 'Roll_AngleY_Deg', 'AI_Motion_Class', 'AI_Confidence_Pct',
-      'AI_Bumps_Filtered', 'AI_Anomaly_Score_Pct', 'Blocked_Disarm_Taps', 'WiFi_RSSI_dBm', 'Alarm_Active'
+      'Pitch_AngleX_Deg', 'Roll_AngleY_Deg', 'Motion_Class', 'Confidence_Pct',
+      'Bumps_Filtered', 'Anomaly_Score_Pct', 'Blocked_Disarm_Taps', 'WiFi_RSSI_dBm', 'Alarm_Active'
     ];
     const lines = [headers.join(',')];
     for (const r of csvTelemetryRows) {
@@ -1746,12 +1354,11 @@
         r.aiBumps, r.aiAnomaly, r.unauthTaps, r.rssi, r.alarm
       ].join(','));
     }
-    const csvBlob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(csvBlob);
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const dateStamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     a.href = url;
-    a.download = `Project_Guardian_Telemetry_${dateStamp}.csv`;
+    a.download = `Project_Guardian_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1766,7 +1373,7 @@
 
   function triggerTelegramDigest() {
     sendCommand('REPORT');
-    alert('📊 Analytics Digest requested! Your ESP32 is broadcasting the statistical summary card to all 4 Telegram users.');
+    alert('Telegram digest requested.');
   }
 
   function updateChannel() {
@@ -1788,9 +1395,10 @@
     }
   }
 
-  // ==================== PASSCODE LOGIC (DYNAMIC LENGTH) ====================
+  // Passcode Modal
   let currentPin = '';
   const DEFAULT_PIN = '1234';
+  let modalAction = 'DISARM';
 
   function getStoredPin() {
     return localStorage.getItem('guardian_disarm_pin') || DEFAULT_PIN;
@@ -1807,7 +1415,6 @@
       dot.id = 'dot' + i;
       container.appendChild(dot);
     }
-
     const hint = document.getElementById('pinHintText');
     if (hint) {
       const isDefault = getStoredPin() === DEFAULT_PIN;
@@ -1815,11 +1422,7 @@
     }
   }
 
-  let modalAction = 'DISARM'; // 'DISARM' or 'IGNORE'
-
-  function openDisarmModal() {
-    openPasscodeModal('DISARM');
-  }
+  function openDisarmModal() { openPasscodeModal('DISARM'); }
 
   function openPasscodeModal(action = 'DISARM') {
     modalAction = action;
@@ -1830,25 +1433,20 @@
     const titleEl = document.getElementById('modalTitle');
     const descEl = document.getElementById('modalDesc');
     const submitBtn = document.getElementById('modalSubmitBtn');
-    const iconBubble = document.getElementById('modalIconBubble');
 
     if (action === 'IGNORE') {
-      if (titleEl) titleEl.innerText = 'Authorize Ignore';
-      if (descEl) descEl.innerText = 'Enter passcode to clear warning (remains armed).';
-      if (iconBubble) iconBubble.innerText = '⚠️';
+      if (titleEl) titleEl.innerText = 'Acknowledge Warning';
+      if (descEl) descEl.innerText = 'Enter PIN to silence alarm (remains armed).';
       if (submitBtn) {
-        submitBtn.innerHTML = '&#9888;&#65039; Ignore Warning';
-        submitBtn.style.background = 'linear-gradient(180deg, #ff9f0a 0%, #d97706 100%)';
-        submitBtn.style.boxShadow = '0 4px 18px rgba(255, 159, 10, 0.4)';
+        submitBtn.innerText = 'Acknowledge';
+        submitBtn.className = 'btn-warn';
       }
     } else {
       if (titleEl) titleEl.innerText = 'Enter Passcode';
-      if (descEl) descEl.innerText = 'Enter security PIN to disarm alarm.';
-      if (iconBubble) iconBubble.innerText = '🔒';
+      if (descEl) descEl.innerText = 'Enter security PIN to disarm system.';
       if (submitBtn) {
-        submitBtn.innerHTML = '&#128275; Disarm';
-        submitBtn.style.background = 'linear-gradient(180deg, #ff453a 0%, #d70015 100%)';
-        submitBtn.style.boxShadow = '0 4px 18px rgba(255, 69, 58, 0.38)';
+        submitBtn.innerText = 'Disarm';
+        submitBtn.className = 'btn-danger';
       }
     }
 
@@ -1866,9 +1464,7 @@
   }
 
   function handleBackdropClick(e) {
-    if (e.target.id === 'disarmModal') {
-      closeDisarmModal();
-    }
+    if (e.target.id === 'disarmModal') closeDisarmModal();
   }
 
   function pressPin(digit) {
@@ -1876,8 +1472,6 @@
     if (currentPin.length < validPin.length) {
       currentPin += digit;
       updatePinDisplay();
-      playClickSound();
-
       if (currentPin.length === validPin.length) {
         setTimeout(submitDisarmPin, 120);
       }
@@ -1888,35 +1482,25 @@
     currentPin = '';
     updatePinDisplay();
     document.getElementById('pinErrorMsg').style.display = 'none';
-    playClickSound();
   }
 
   function backspacePin() {
     currentPin = currentPin.slice(0, -1);
     updatePinDisplay();
     document.getElementById('pinErrorMsg').style.display = 'none';
-    playClickSound();
   }
 
   function updatePinDisplay() {
     document.getElementById('pinInput').value = currentPin;
-
     const validPin = getStoredPin();
     const container = document.getElementById('pinDotsRow');
     if (container && container.children.length !== validPin.length) {
       renderPasscodeDots();
       return;
     }
-
     for (let i = 0; i < validPin.length; i++) {
       const dot = document.getElementById('dot' + i);
-      if (dot) {
-        if (i < currentPin.length) {
-          dot.classList.add('filled');
-        } else {
-          dot.classList.remove('filled');
-        }
-      }
+      if (dot) dot.classList.toggle('filled', i < currentPin.length);
     }
   }
 
@@ -1926,7 +1510,6 @@
     const modalBox = document.querySelector('.modal-box');
 
     if (currentPin === validPin) {
-      playSuccessSound();
       if (modalAction === 'IGNORE') {
         sendCommand('IGNORE');
         handleAlarmState('NORMAL');
@@ -1935,7 +1518,6 @@
       }
       closeDisarmModal();
     } else {
-      playErrorSound();
       pinError.style.display = 'block';
       modalBox.classList.remove('shake');
       void modalBox.offsetWidth;
@@ -1946,142 +1528,63 @@
   }
 
   function handleKeypadKey(e) {
-    if (e.key >= '0' && e.key <= '9') {
-      pressPin(e.key);
-    } else if (e.key === 'Backspace') {
-      backspacePin();
-    } else if (e.key === 'Enter') {
-      submitDisarmPin();
-    } else if (e.key === 'Escape') {
-      closeDisarmModal();
-    }
+    if (e.key >= '0' && e.key <= '9') pressPin(e.key);
+    else if (e.key === 'Backspace') backspacePin();
+    else if (e.key === 'Enter') submitDisarmPin();
+    else if (e.key === 'Escape') closeDisarmModal();
   }
 
   function changeSecurityPin() {
     const currentValid = getStoredPin();
-    const oldPin = prompt(`Enter CURRENT Passcode (${currentValid.length} digits):`);
+    const oldPin = prompt(`Enter current passcode (${currentValid.length} digits):`);
     if (oldPin === null) return;
     if (oldPin !== currentValid) {
-      alert('❌ Current Passcode incorrect.');
+      alert('Current passcode incorrect.');
       return;
     }
-    const newPin = prompt('Enter NEW Passcode (4 to 8 digits):');
+    const newPin = prompt('Enter new passcode (4 to 8 digits):');
     if (!newPin) return;
     const cleanPin = newPin.trim();
     if (cleanPin.length < 4 || cleanPin.length > 8 || !/^\d+$/.test(cleanPin)) {
-      alert('❌ Passcode must be between 4 and 8 numerical digits.');
+      alert('Passcode must be 4 to 8 digits.');
       return;
     }
     localStorage.setItem('guardian_disarm_pin', cleanPin);
     currentPin = '';
     renderPasscodeDots();
     updatePinDisplay();
-    alert(`✅ Passcode updated successfully! (${cleanPin.length} digits active)`);
+    alert(`Passcode updated (${cleanPin.length} digits).`);
   }
 
-  function playClickSound() {
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(800, ctx.currentTime);
-      gain.gain.setValueAtTime(0.04, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.035);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.035);
-    } catch(e) {}
+  function openOtaModal() { document.getElementById('otaModal').style.display = 'flex'; }
+  function closeOtaModal() { document.getElementById('otaModal').style.display = 'none'; }
+  function launchOtaPortal() {
+    const ip = document.getElementById('otaIpInput').value.trim() || '10.10.12.77';
+    window.open('http://' + ip + '/update', '_blank');
   }
-
-  function playErrorSound() {
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(140, ctx.currentTime);
-      gain.gain.setValueAtTime(0.14, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.22);
-    } catch(e) {}
-  }
-
-  function playSuccessSound() {
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const now = ctx.currentTime;
-      
-      const osc1 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(784, now);
-      gain1.gain.setValueAtTime(0.09, now);
-      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-      osc1.connect(gain1);
-      gain1.connect(ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.09);
-
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(1046.5, now + 0.08);
-      gain2.gain.setValueAtTime(0.11, now + 0.08);
-      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now + 0.08);
-      osc2.stop(now + 0.3);
-    } catch(e) {}
+  function openOtaDirect() {
+    const ip = document.getElementById('modalOtaIp').value.trim() || '10.10.12.77';
+    closeOtaModal();
+    window.open('http://' + ip + '/update', '_blank');
   }
 
   window.addEventListener('load', () => {
-    initChart();
+    try {
+      if (typeof Chart !== 'undefined') initChart();
+      else console.warn('Chart.js unavailable; running without chart.');
+    } catch (e) {
+      console.error('Chart init error:', e);
+    }
+
+    if (typeof mqtt === 'undefined') {
+      const cloudDot = document.getElementById('cloudDot');
+      const cloudStatus = document.getElementById('cloudStatus');
+      if (cloudDot) cloudDot.className = 'conn-dot disconnected';
+      if (cloudStatus) cloudStatus.innerText = 'Script Blocked (Check Tracking Prevention)';
+      return;
+    }
     initMQTT();
   });
-</script>
-<!-- OTA Modal -->
-<div id="otaModal" class="modal-backdrop" style="display:none;" onclick="if(event.target === this) closeOtaModal()">
-  <div class="modal-box" style="max-width:440px; text-align:center;">
-    <div style="font-size:2.4rem; margin-bottom:0.5rem;">⚡</div>
-    <h3 style="color:#fff; font-size:1.25rem; font-weight:700; margin-bottom:0.4rem;">Wireless Firmware Update</h3>
-    <p style="color:var(--text-secondary); font-size:0.85rem; margin-bottom:1.2rem; line-height:1.4;">
-      Upload a newly compiled <code style="color:#5ac8fa; background:rgba(255,255,255,0.08); padding:2px 5px; border-radius:4px;">firmware.bin</code> directly into the ESP32-S3 over your local Wi-Fi network.
-    </p>
-
-    <div style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:1rem; margin-bottom:1.2rem; text-align:left;">
-      <label style="font-size:0.75rem; text-transform:uppercase; color:var(--text-secondary); font-weight:600; display:block; margin-bottom:6px;">ESP32 Hub Local IP Address</label>
-      <input type="text" id="modalOtaIp" value="192.168.68.102" style="width:100%; box-sizing:border-box; background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.18); border-radius:8px; padding:0.6rem 0.8rem; color:#fff; font-family:monospace; font-size:0.95rem;">
-    </div>
-
-    <div style="display:flex; gap:0.6rem;">
-      <button onclick="closeOtaModal()" style="flex:1; background:rgba(255,255,255,0.08); color:#f5f5f7; border:none; padding:0.75rem; border-radius:980px; font-weight:600; font-size:0.85rem; cursor:pointer;">Cancel</button>
-      <button onclick="openOtaDirect()" style="flex:1.5; background:linear-gradient(180deg, #0a84ff 0%, #0071e3 100%); color:#fff; border:none; padding:0.75rem; border-radius:980px; font-weight:600; font-size:0.85rem; cursor:pointer; box-shadow:0 4px 14px rgba(10,132,255,0.35);">Open OTA Flasher &#10140;</button>
-    </div>
-  </div>
-</div>
-
-<script>
-function openOtaModal() {
-  document.getElementById('otaModal').style.display = 'flex';
-}
-function closeOtaModal() {
-  document.getElementById('otaModal').style.display = 'none';
-}
-function launchOtaPortal() {
-  const ip = document.getElementById('otaIpInput').value.trim() || '192.168.68.102';
-  window.open('http://' + ip + '/update', '_blank');
-}
-function openOtaDirect() {
-  const ip = document.getElementById('modalOtaIp').value.trim() || '192.168.68.102';
-  closeOtaModal();
-  window.open('http://' + ip + '/update', '_blank');
-}
 </script>
 </body>
 </html>
