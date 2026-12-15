@@ -607,6 +607,15 @@
       font-weight: 600;
     }
     .pin-footer-tools a:hover { text-decoration: underline; }
+
+    /* Incident Timeline & Demo Bar */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-alt); }
+    table.inc-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    table.inc-table th, table.inc-table td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+    table.inc-table th { color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface); }
+    table.inc-table tr:last-child td { border-bottom: none; }
+    table.inc-table td.mono { font-family: var(--mono); white-space: nowrap; color: var(--text-muted); }
+    .demo-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
   </style>
 </head>
 <body>
@@ -724,7 +733,7 @@
           <span id="tagFlame" class="tag tag-ok">SAFE</span>
         </div>
         <div id="valFlame" class="card-value">--</div>
-        <div class="card-sub">ADC1 Reading (Fire if &lt; 1500)</div>
+        <div id="subFlame" class="card-sub">Multi-Sensor Fire Fusion: 0%</div>
       </div>
     </div>
   </div>
@@ -778,6 +787,40 @@
         <button type="button" onclick="triggerTelegramDigest()">Send Telegram Summary</button>
         <button type="button" onclick="clearTelemetryCSV()">Clear</button>
       </div>
+    </div>
+  </section>
+
+  <section class="chart-panel">
+    <div class="chart-header">
+      <div>
+        <h2>Incident Log (Saved on ESP32 Flash)</h2>
+        <p>Non-volatile LittleFS timeline &bull; Survives browser reload &amp; hub power loss</p>
+      </div>
+      <div class="log-actions">
+        <button type="button" onclick="requestIncidentSync()">Refresh Log</button>
+        <button type="button" class="btn-warn" onclick="openPasscodeModal('CLEAR_INCIDENTS')">Clear Log</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="inc-table">
+        <thead><tr><th>Time</th><th>Event</th><th>Details</th></tr></thead>
+        <tbody id="incidentTableBody">
+          <tr><td colspan="3" style="color:var(--text-muted); text-align:center;">Waiting for ESP32 flash log...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel settings-bar demo-bar" style="background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:12px 16px;">
+    <div>
+      <strong style="font-size:0.86rem;">Presentation Demo Test (PIN Protected):</strong>
+      <span style="font-size:0.78rem; color:var(--text-muted); margin-left:6px;">Simulates an 8s alarm safely for class demos</span>
+    </div>
+    <div class="btn-group">
+      <button type="button" onclick="openDemoModal('FIRE')">Test Fire</button>
+      <button type="button" onclick="openDemoModal('SHOCKWAVE')">Test Shockwave</button>
+      <button type="button" onclick="openDemoModal('VOC_GAS')">Test VOC Gas</button>
+      <button type="button" onclick="openDemoModal('TAMPER')">Test Tamper</button>
     </div>
   </section>
 
@@ -865,15 +908,16 @@
   let activeMetric = 'temp';
   let activeTimeframe = '5m';
 
-  const timeframeLimits = {
-    '1m': 60,
-    '5m': 300,
-    '15m': 900,
-    '1h': 3600,
+  const timeframeLimitsMs = {
+    '1m': 60 * 1000,
+    '5m': 5 * 60 * 1000,
+    '15m': 15 * 60 * 1000,
+    '1h': 60 * 60 * 1000,
     'all': Infinity
   };
 
   const historyData = {
+    ts: [],
     labels: [],
     temp: [],
     hum: [],
@@ -884,6 +928,74 @@
     iaq: [],
     gas: []
   };
+
+  let lastLiveTelemetryMs = 0;
+  let lastHistorySaveMs = 0;
+  let lastSyncReqMs = 0;
+  let historyRenderPending = false;
+
+  function historyStorageKey() { return 'guardian_hist_' + deviceId; }
+  function csvStorageKey() { return 'guardian_csv_' + deviceId; }
+
+  function saveSessionCache(force = false) {
+    const now = Date.now();
+    if (!force && (now - lastHistorySaveMs < 4000)) return;
+    lastHistorySaveMs = now;
+    try {
+      const keepN = Math.min(historyData.ts.length, 1800);
+      const off = historyData.ts.length - keepN;
+      const packed = {
+        ts: historyData.ts.slice(off),
+        labels: historyData.labels.slice(off),
+        temp: historyData.temp.slice(off),
+        hum: historyData.hum.slice(off),
+        anomaly: historyData.anomaly.slice(off),
+        flame: historyData.flame.slice(off),
+        rssi: historyData.rssi.slice(off),
+        pressure: historyData.pressure.slice(off),
+        iaq: historyData.iaq.slice(off),
+        gas: historyData.gas.slice(off)
+      };
+      localStorage.setItem(historyStorageKey(), JSON.stringify(packed));
+      const csvOff = Math.max(0, csvTelemetryRows.length - 1200);
+      localStorage.setItem(csvStorageKey(), JSON.stringify(csvTelemetryRows.slice(csvOff)));
+    } catch (e) {
+      // Ignore storage quota errors
+    }
+  }
+
+  function loadSessionCache() {
+    try {
+      const rawH = localStorage.getItem(historyStorageKey());
+      if (rawH) {
+        const p = JSON.parse(rawH);
+        if (Array.isArray(p.ts) && p.ts.length > 0) {
+          historyData.ts = p.ts;
+          historyData.labels = p.labels || [];
+          historyData.temp = p.temp || [];
+          historyData.hum = p.hum || [];
+          historyData.anomaly = p.anomaly || [];
+          historyData.flame = p.flame || [];
+          historyData.rssi = p.rssi || [];
+          historyData.pressure = p.pressure || [];
+          historyData.iaq = p.iaq || [];
+          historyData.gas = p.gas || [];
+          lastLiveTelemetryMs = p.ts[p.ts.length - 1] || 0;
+        }
+      }
+      const rawC = localStorage.getItem(csvStorageKey());
+      if (rawC) {
+        const rows = JSON.parse(rawC);
+        if (Array.isArray(rows)) {
+          csvTelemetryRows.push(...rows);
+          const badge = document.getElementById('csvRowBadge');
+          if (badge) badge.innerText = `${csvTelemetryRows.length} rows`;
+        }
+      }
+    } catch (e) {
+      console.warn('Cache restore skipped:', e);
+    }
+  }
 
   const metricConfigs = {
     temp: { label: 'Temperature (C)', color: '#60a5fa', fill: 'rgba(96, 165, 250, 0.12)', unit: 'C' },
@@ -981,10 +1093,15 @@
 
   function updateChartRender() {
     if (!chartInstance) return;
-    const limit = timeframeLimits[activeTimeframe];
+    const windowMs = timeframeLimitsMs[activeTimeframe];
     const totalPoints = historyData[activeMetric].length;
-    const sliceCount = (limit === Infinity) ? totalPoints : Math.min(limit, totalPoints);
-    const startIdx = totalPoints - sliceCount;
+    let startIdx = 0;
+    if (windowMs !== Infinity && historyData.ts.length === totalPoints && totalPoints > 0) {
+      const cutoff = Date.now() - windowMs;
+      while (startIdx < totalPoints && historyData.ts[startIdx] < cutoff) {
+        startIdx++;
+      }
+    }
 
     const visibleLabels = historyData.labels.slice(startIdx);
     const visibleData = historyData[activeMetric].slice(startIdx);
@@ -1017,8 +1134,69 @@
     }
   }
 
+  function insertChronoSample(tsMs, timeLabel, temp, hum, anomaly, flame, rssi, pressure, iaq, gas) {
+    // Skip duplicates within 2.5s when merging ESP32 RAM backfill with cached/live points
+    const n = historyData.ts.length;
+    if (n > 0 && tsMs > historyData.ts[n - 1] - 2500 && tsMs < historyData.ts[n - 1] + 2500) {
+      return false;
+    }
+    let idx = n;
+    if (n > 0 && tsMs < historyData.ts[n - 1]) {
+      for (let i = 0; i < n; i++) {
+        if (Math.abs(historyData.ts[i] - tsMs) < 2500) return false;
+        if (historyData.ts[i] > tsMs) { idx = i; break; }
+      }
+    }
+    const safePress = (pressure && pressure > 500) ? pressure : 1013.25;
+    const safeRssi = (rssi !== undefined && rssi !== null) ? rssi : -60;
+    const safeIaq = iaq || 25;
+    const safeGas = gas || 50.0;
+
+    if (idx === n) {
+      historyData.ts.push(tsMs);
+      historyData.labels.push(timeLabel);
+      historyData.temp.push(temp);
+      historyData.hum.push(hum);
+      historyData.anomaly.push(anomaly);
+      historyData.flame.push(flame);
+      historyData.rssi.push(safeRssi);
+      historyData.pressure.push(safePress);
+      historyData.iaq.push(safeIaq);
+      historyData.gas.push(safeGas);
+    } else {
+      historyData.ts.splice(idx, 0, tsMs);
+      historyData.labels.splice(idx, 0, timeLabel);
+      historyData.temp.splice(idx, 0, temp);
+      historyData.hum.splice(idx, 0, hum);
+      historyData.anomaly.splice(idx, 0, anomaly);
+      historyData.flame.splice(idx, 0, flame);
+      historyData.rssi.splice(idx, 0, safeRssi);
+      historyData.pressure.splice(idx, 0, safePress);
+      historyData.iaq.splice(idx, 0, safeIaq);
+      historyData.gas.splice(idx, 0, safeGas);
+    }
+
+    while (historyData.ts.length > MAX_STORAGE_POINTS) {
+      historyData.ts.shift();
+      historyData.labels.shift();
+      historyData.temp.shift();
+      historyData.hum.shift();
+      historyData.anomaly.shift();
+      historyData.flame.shift();
+      historyData.rssi.shift();
+      historyData.pressure.shift();
+      historyData.iaq.shift();
+      historyData.gas.shift();
+    }
+    return true;
+  }
+
   function pushChartData(timeLabel, temp, hum, anomaly, flame, rssi, pressure, iaq, gas) {
+    const nowMs = Date.now();
+    lastLiveTelemetryMs = nowMs;
+    historyData.ts.push(nowMs);
     if (historyData.labels.length >= MAX_STORAGE_POINTS) {
+      historyData.ts.shift();
       historyData.labels.shift();
       historyData.temp.shift();
       historyData.hum.shift();
@@ -1039,6 +1217,71 @@
     historyData.iaq.push(iaq || 25);
     historyData.gas.push(gas || 50.0);
     updateChartRender();
+    saveSessionCache(false);
+  }
+
+  function requestHistorySync(force = false) {
+    if (!client || !client.connected) return;
+    const now = Date.now();
+    if (!force && (now - lastSyncReqMs < 6000)) return;
+    lastSyncReqMs = now;
+    client.publish(`${deviceId}/command`, 'SYNC_HISTORY');
+  }
+
+  function handleHistorySync(pkt) {
+    if (!pkt || !Array.isArray(pkt.d)) return;
+    const nowMs = Date.now();
+    const hubUp = Number(pkt.u) || 0;
+    let added = 0;
+
+    for (const row of pkt.d) {
+      if (!Array.isArray(row) || row.length < 10) continue;
+      const [up, ep, temp, hum, press, iaq, gas, flame, anomaly, rssi] = row;
+      const tsMs = (ep && ep > 1700000000)
+        ? (ep * 1000)
+        : (nowMs - Math.max(0, hubUp - up) * 1000);
+      const timeLabel = new Date(tsMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (insertChronoSample(tsMs, timeLabel, temp, hum, anomaly, flame, rssi, press, iaq, gas)) {
+        added++;
+        csvTelemetryRows.push({
+          timestamp: new Date(tsMs).toISOString(),
+          state: 'BACKFILL',
+          temp: Number(temp).toFixed(1),
+          hum: Number(hum).toFixed(1),
+          pressure: press > 500 ? Number(press).toFixed(1) : '0.0',
+          iaq: Math.round(iaq || 0),
+          gas: Number(gas || 0).toFixed(1),
+          flame: flame,
+          angleX: '0.0',
+          angleY: '0.0',
+          aiMotion: 'STILL',
+          aiConf: 99,
+          aiBumps: 0,
+          aiAnomaly: anomaly,
+          unauthTaps: 0,
+          rssi: rssi,
+          alarm: 'FALSE'
+        });
+      }
+    }
+
+    if (added > 0) {
+      csvTelemetryRows.sort((a, b) => a.timestamp < b.timestamp ? -1 : (a.timestamp > b.timestamp ? 1 : 0));
+      if (csvTelemetryRows.length > 10000) csvTelemetryRows.splice(0, csvTelemetryRows.length - 10000);
+      const badge = document.getElementById('csvRowBadge');
+      if (badge) badge.innerText = `${csvTelemetryRows.length} rows`;
+      if (!historyRenderPending) {
+        historyRenderPending = true;
+        setTimeout(() => {
+          historyRenderPending = false;
+          updateChartRender();
+          saveSessionCache(true);
+        }, 120);
+      }
+    } else if (pkt.done) {
+      updateChartRender();
+      saveSessionCache(true);
+    }
   }
 
   // MQTT Client
@@ -1053,8 +1296,9 @@
     client = mqtt.connect(BROKER_URL, {
       clientId: clientId,
       clean: true,
+      keepalive: 25,
       connectTimeout: 4000,
-      reconnectPeriod: 3000
+      reconnectPeriod: 2000
     });
 
     client.on('connect', () => {
@@ -1063,6 +1307,10 @@
       client.subscribe(`${deviceId}/telemetry`);
       client.subscribe(`${deviceId}/state`);
       client.subscribe(`${deviceId}/alarm`);
+      client.subscribe(`${deviceId}/history`);
+      client.subscribe(`${deviceId}/incidents`);
+      requestHistorySync(true);
+      requestIncidentSync();
     });
 
     client.on('message', (topic, message) => {
@@ -1072,6 +1320,18 @@
           updateTelemetry(JSON.parse(msgStr));
         } catch (e) {
           console.error('JSON parse error', e);
+        }
+      } else if (topic.endsWith('/history')) {
+        try {
+          handleHistorySync(JSON.parse(msgStr));
+        } catch (e) {
+          console.error('History parse error', e);
+        }
+      } else if (topic.endsWith('/incidents')) {
+        try {
+          handleIncidentsMsg(JSON.parse(msgStr));
+        } catch (e) {
+          console.error('Incident parse error', e);
         }
       } else if (topic.endsWith('/state')) {
         updateSecurityState(msgStr);
@@ -1208,10 +1468,21 @@
 
       const valFlame = document.getElementById('valFlame');
       const tagFlame = document.getElementById('tagFlame');
+      const subFlame = document.getElementById('subFlame');
+      const fireConf = (typeof d.fireConf === 'number') ? d.fireConf : (flameNum < 1500 ? 60 : 0);
       if (valFlame) valFlame.innerText = flameNum;
+      if (subFlame) subFlame.innerText = `Multi-Sensor Fire Fusion: ${fireConf}%`;
       if (tagFlame) {
-        tagFlame.innerText = flameNum < 1500 ? 'FIRE DETECTED' : 'SAFE';
-        tagFlame.className = 'tag ' + (flameNum < 1500 ? 'tag-danger' : 'tag-ok');
+        if (flameNum < 1500 && d.irWatch) {
+          tagFlame.innerText = `IR WATCH (${fireConf}%)`;
+          tagFlame.className = 'tag tag-warn';
+        } else if (flameNum < 1500 || (d.alarm && d.fireConf >= 75)) {
+          tagFlame.innerText = `FIRE (${fireConf}%)`;
+          tagFlame.className = 'tag tag-danger';
+        } else {
+          tagFlame.innerText = 'SAFE';
+          tagFlame.className = 'tag tag-ok';
+        }
       }
 
       const valTilt = document.getElementById('valTilt');
@@ -1367,8 +1638,23 @@
 
   function clearTelemetryCSV() {
     csvTelemetryRows.length = 0;
+    historyData.ts.length = 0;
+    historyData.labels.length = 0;
+    historyData.temp.length = 0;
+    historyData.hum.length = 0;
+    historyData.anomaly.length = 0;
+    historyData.flame.length = 0;
+    historyData.rssi.length = 0;
+    historyData.pressure.length = 0;
+    historyData.iaq.length = 0;
+    historyData.gas.length = 0;
+    try {
+      localStorage.removeItem(historyStorageKey());
+      localStorage.removeItem(csvStorageKey());
+    } catch (e) {}
     const badge = document.getElementById('csvRowBadge');
     if (badge) badge.innerText = '0 rows';
+    updateChartRender();
   }
 
   function triggerTelegramDigest() {
@@ -1383,6 +1669,8 @@
         client.unsubscribe(`${deviceId}/telemetry`);
         client.unsubscribe(`${deviceId}/state`);
         client.unsubscribe(`${deviceId}/alarm`);
+        client.unsubscribe(`${deviceId}/history`);
+        client.unsubscribe(`${deviceId}/incidents`);
       }
       deviceId = newId;
       localStorage.setItem('guardian_device_id', deviceId);
@@ -1390,9 +1678,75 @@
         client.subscribe(`${deviceId}/telemetry`);
         client.subscribe(`${deviceId}/state`);
         client.subscribe(`${deviceId}/alarm`);
+        client.subscribe(`${deviceId}/history`);
+        client.subscribe(`${deviceId}/incidents`);
+        requestHistorySync(true);
+        requestIncidentSync();
       }
       alert('Channel updated to: ' + deviceId);
     }
+  }
+
+  // Non-Volatile Flash Incident Timeline
+  const incidentList = [];
+  let pendingDemoType = 'FIRE';
+
+  function requestIncidentSync() {
+    if (client && client.connected) {
+      client.publish(`${deviceId}/command`, 'SYNC_INCIDENTS');
+    }
+  }
+
+  function handleIncidentsMsg(pkt) {
+    if (!pkt || !Array.isArray(pkt.items)) return;
+    if (!pkt.live && pkt.items.length > 0 && pkt.done === undefined && incidentList.length > 0 && pkt.items[0].u <= incidentList[0].u) {
+      // Merge cleanly by key
+    }
+    const nowMs = Date.now();
+    const hubUp = Number(pkt.u) || 0;
+    for (const it of pkt.items) {
+      const tsMs = (it.e && it.e > 1700000000) ? (it.e * 1000) : (nowMs - Math.max(0, hubUp - (it.u || 0)) * 1000);
+      const key = `${it.u}_${it.t}`;
+      if (!incidentList.some(x => x.key === key)) {
+        incidentList.push({
+          key,
+          tsMs,
+          u: it.u || 0,
+          timeStr: new Date(tsMs).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          type: it.t || 'EVENT',
+          detail: it.d || ''
+        });
+      }
+    }
+    if (pkt.items.length === 0 && pkt.done && pkt.total === 0) {
+      incidentList.length = 0;
+    }
+    incidentList.sort((a, b) => b.tsMs - a.tsMs);
+    if (incidentList.length > 40) incidentList.length = 40;
+    renderIncidentTable();
+  }
+
+  function renderIncidentTable() {
+    const tbody = document.getElementById('incidentTableBody');
+    if (!tbody) return;
+    if (incidentList.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" style="color:var(--text-muted); text-align:center;">No security incidents recorded on flash yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = incidentList.map(it => {
+      const isCrit = /FIRE|SHOCKWAVE|VOC_GAS|TAMPER|UNAUTH|DEMO/.test(it.type);
+      const cls = isCrit ? 'tag-danger' : (it.type === 'ARM' ? 'tag-warn' : 'tag-info');
+      return `<tr>
+        <td class="mono">${it.timeStr}</td>
+        <td><span class="tag ${cls}">${it.type}</span></td>
+        <td>${it.detail}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function openDemoModal(kind) {
+    pendingDemoType = kind || 'FIRE';
+    openPasscodeModal('DEMO');
   }
 
   // Passcode Modal
@@ -1440,6 +1794,20 @@
       if (submitBtn) {
         submitBtn.innerText = 'Acknowledge';
         submitBtn.className = 'btn-warn';
+      }
+    } else if (action === 'DEMO') {
+      if (titleEl) titleEl.innerText = 'Authorize Demo Test';
+      if (descEl) descEl.innerText = `Enter PIN to simulate ${pendingDemoType} alarm (8s).`;
+      if (submitBtn) {
+        submitBtn.innerText = 'Start Demo';
+        submitBtn.className = 'btn-warn';
+      }
+    } else if (action === 'CLEAR_INCIDENTS') {
+      if (titleEl) titleEl.innerText = 'Clear Flash Log';
+      if (descEl) descEl.innerText = 'Enter PIN to erase saved incidents from ESP32 flash.';
+      if (submitBtn) {
+        submitBtn.innerText = 'Erase Log';
+        submitBtn.className = 'btn-danger';
       }
     } else {
       if (titleEl) titleEl.innerText = 'Enter Passcode';
@@ -1511,10 +1879,16 @@
 
     if (currentPin === validPin) {
       if (modalAction === 'IGNORE') {
-        sendCommand('IGNORE');
+        sendCommand(`IGNORE:${currentPin}`);
         handleAlarmState('NORMAL');
+      } else if (modalAction === 'DEMO') {
+        sendCommand(`DEMO:${currentPin}:${pendingDemoType}`);
+      } else if (modalAction === 'CLEAR_INCIDENTS') {
+        incidentList.length = 0;
+        renderIncidentTable();
+        sendCommand(`CLEAR_INCIDENTS:${currentPin}`);
       } else {
-        sendCommand('DISARM');
+        sendCommand(`DISARM:${currentPin}`);
       }
       closeDisarmModal();
     } else {
@@ -1550,6 +1924,9 @@
       return;
     }
     localStorage.setItem('guardian_disarm_pin', cleanPin);
+    if (client && client.connected) {
+      client.publish(`${deviceId}/command`, `SETPIN:${currentValid}:${cleanPin}`);
+    }
     currentPin = '';
     renderPasscodeDots();
     updatePinDisplay();
@@ -1568,7 +1945,26 @@
     window.open('http://' + ip + '/update', '_blank');
   }
 
+  function handleWakeUp() {
+    if (document.hidden) {
+      saveSessionCache(true);
+      return;
+    }
+    if (!client) return;
+    if (!client.connected) {
+      try { client.reconnect(); } catch (e) {}
+    } else if (Date.now() - lastLiveTelemetryMs > 8000) {
+      requestHistorySync(false);
+    }
+  }
+
+  document.addEventListener('visibilitychange', handleWakeUp);
+  window.addEventListener('focus', handleWakeUp);
+  window.addEventListener('online', handleWakeUp);
+  window.addEventListener('beforeunload', () => saveSessionCache(true));
+
   window.addEventListener('load', () => {
+    loadSessionCache();
     try {
       if (typeof Chart !== 'undefined') initChart();
       else console.warn('Chart.js unavailable; running without chart.');
